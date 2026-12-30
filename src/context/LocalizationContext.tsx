@@ -1,6 +1,5 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { ProfileService } from '../services/profile';
-import { useAuth } from './AuthContext';
+import { createContext, useContext } from 'react';
+import { useProfile } from './ProfileContext';
 
 // Translation dictionaries
 const translations = {
@@ -106,6 +105,13 @@ const translations = {
     paymentMethods: 'Payment Methods',
     saved: 'saved',
     notifications: 'Notifications',
+    allNotices: 'Delete all',
+    clearNoticesConfirm:
+      'Delete notifications from all pages? This cannot be undone.',
+    newerNotices: 'Newer',
+    olderNotices: 'Older',
+    goBack: 'Back',
+    unreadOne: 'unread',
     unread: 'unread',
     pushNotifications: 'Push Notifications',
     emailUpdates: 'Email Updates',
@@ -225,6 +231,12 @@ const translations = {
     paymentMethods: 'Métodos de Pagamento',
     saved: 'salvos',
     notifications: 'Notificações',
+    allNotices: 'Excluir todas',
+    clearNoticesConfirm:
+      'Excluir as notificações de todas as páginas? Não é possível desfazer esta ação.',
+    newerNotices: 'Mais recentes',
+    olderNotices: 'Mais antigas',
+    unreadOne: 'não lida',
     unread: 'não lidas',
     pushNotifications: 'Notificações Push',
     emailUpdates: 'Atualizações por Email',
@@ -293,7 +305,7 @@ interface LocalizationContextType {
 }
 
 const LocalizationContext = createContext<LocalizationContextType | undefined>(
-  undefined
+  undefined,
 );
 
 export function LocalizationProvider({
@@ -301,56 +313,13 @@ export function LocalizationProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const { user } = useAuth();
-  const [language, setLanguageState] = useState<Language>('pt'); // Portuguese is default
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const loadLanguageSetting = async () => {
-      if (!user) {
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        setIsLoading(true);
-        const profile = await ProfileService.getUserProfile(user);
-
-        if (profile && profile.preferences && profile.preferences.language) {
-          // Map the language string from the database to our supported languages
-          const preferredLanguage = profile.preferences.language;
-          if (preferredLanguage === 'English') {
-            setLanguageState('en');
-          } else {
-            // Default to Portuguese for all other cases
-            setLanguageState('pt');
-          }
-        }
-      } catch (error) {
-        console.error('Error loading language settings:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadLanguageSetting();
-  }, [user]);
-
-  const setLanguage = async (newLanguage: Language) => {
-    try {
-      setIsLoading(true);
-      // Convert language code to language name for database storage
-      const languageName = newLanguage === 'en' ? 'English' : 'Português';
-      await ProfileService.updatePreferences(user, { language: languageName });
-      setLanguageState(newLanguage);
-      return Promise.resolve();
-    } catch (error) {
-      console.error('Error updating language:', error);
-      return Promise.reject(error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { profile, loading: isLoading, updateProfile } = useProfile();
+  const language: Language =
+    profile?.preferences.language === 'English' ? 'en' : 'pt';
+  const setLanguage = (next: Language) =>
+    updateProfile({
+      preferencias: { language: next === 'en' ? 'English' : 'Português' },
+    });
 
   // Translation function
   const t = (key: string): string => {
@@ -374,7 +343,7 @@ export function useLocalization() {
   const context = useContext(LocalizationContext);
   if (context === undefined) {
     throw new Error(
-      'useLocalization must be used within a LocalizationProvider'
+      'useLocalization must be used within a LocalizationProvider',
     );
   }
   return context;

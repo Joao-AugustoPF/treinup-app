@@ -1,13 +1,13 @@
-import ImageUploader from '@/src/components/ImageUploader';
+import { Billing } from '@/src/components/Billing';
+import { ImageUploader } from '@/src/components/ImageUploader';
 import { useAuth } from '@/src/context/AuthContext';
 import { useGym } from '@/src/context/GymContext';
 import { useLocalization } from '@/src/context/LocalizationContext';
 import { useNotifications } from '@/src/context/NotificationContext';
 import { usePlan } from '@/src/context/PlanContext';
 import { useTheme } from '@/src/context/ThemeContext';
-import { PaymentService } from '@/src/services/payment';
-import { ProfileService, UserProfile } from '@/src/services/profile';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useProfile } from '@/src/context/ProfileContext';
+import { useRouter } from 'expo-router';
 import {
   Bell,
   Calendar,
@@ -20,7 +20,7 @@ import {
   Settings,
   Shield,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -46,69 +46,20 @@ type MenuItem = {
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const { userPlan } = usePlan();
   const { currentGym } = useGym();
   const { unreadCount } = useNotifications();
   const { t } = useLocalization();
   const { paperTheme } = useTheme();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [paymentMethodsCount, setPaymentMethodsCount] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { profile, refreshProfile: loadProfile, error, loading } = useProfile();
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-
-  useEffect(() => {
-    loadProfile();
-  }, [user]);
-
-  // Reload profile when screen comes into focus
-  useFocusEffect(
-    useCallback(() => {
-      loadProfile();
-    }, [user])
-  );
-
-  const loadProfile = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const [userProfile, paymentMethods] = await Promise.all([
-        ProfileService.getUserProfile(user),
-        PaymentService.getSavedPaymentMethods(user),
-      ]);
-      setProfile(userProfile);
-      setPaymentMethodsCount(paymentMethods.length);
-    } catch (err) {
-      setError(t('failedToLoadProfile'));
-      console.error('Error loading profile:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadProfile();
-  };
-
-  const handleUpdatePreference = async (key: string, value: boolean) => {
     try {
-      const updatedPreferences = await ProfileService.updatePreferences(user, {
-        [key]: value,
-      });
-      setProfile((prev: UserProfile | null) =>
-        prev
-          ? {
-              ...prev,
-              preferences: updatedPreferences,
-            }
-          : null
-      );
-    } catch (err) {
-      Alert.alert(t('error'), t('failedToUpdateLanguage'));
+      await loadProfile();
+    } finally {
+      setRefreshing(false);
     }
   };
 
@@ -122,7 +73,7 @@ export default function ProfileScreen() {
           try {
             await logout();
             router.replace('/(auth)/login');
-          } catch (error) {
+          } catch {
             Alert.alert(t('error'), t('logoutFailed'));
           }
         },
@@ -176,26 +127,16 @@ export default function ProfileScreen() {
     );
   }
 
-  const formatExpiryDate = (date: Date) => {
-    const today = new Date();
-    const expiryDate = new Date(date);
-    const diffTime = Math.abs(expiryDate.getTime() - today.getTime());
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) {
-      return t('expiryToday');
-    } else if (diffDays === 1) {
-      return t('expiryTomorrow');
-    } else {
-      return t('expiryDays').replace('{days}', diffDays.toString());
-    }
-  };
+  const formatExpiryDate = (date: Date) => date.toLocaleDateString('pt-BR');
 
   const menuItems: MenuItem[] = [
     {
       icon: Bell,
       label: t('notifications'),
-      subtitle: unreadCount > 0 ? `${unreadCount} ${t('unread')}` : undefined,
+      subtitle:
+        unreadCount > 0
+          ? `${unreadCount} ${t(unreadCount === 1 ? 'unreadOne' : 'unread')}`
+          : undefined,
       onPress: () => router.push('/notifications'),
       type: 'link',
       badge: unreadCount > 0 ? unreadCount.toString() : undefined,
@@ -239,22 +180,12 @@ export default function ProfileScreen() {
         >
           <View style={styles.headerContent}>
             <View style={styles.profileImageContainer}>
-              {uploading ? (
-                <View style={[styles.profileImage, styles.uploadingContainer]}>
-                  <ActivityIndicator
-                    color={paperTheme.colors.onPrimary}
-                    size="small"
-                  />
-                </View>
-              ) : (
-                <ImageUploader
-                  onUploadComplete={loadProfile}
-                  image={profile.photoURL || undefined}
-                  size={100}
-                  borderColor={paperTheme.colors.primary}
-                  iconColor={paperTheme.colors.onPrimary}
-                />
-              )}
+              <ImageUploader
+                image={profile.photoURL || undefined}
+                size={100}
+                borderColor={paperTheme.colors.primary}
+                iconColor={paperTheme.colors.onPrimary}
+              />
             </View>
             <Text style={[styles.name, { color: paperTheme.colors.onSurface }]}>
               {profile.displayName}
@@ -268,7 +199,10 @@ export default function ProfileScreen() {
               {profile.email}
             </Text>
             {currentGym && (
-              <View
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Trocar de espaço"
+                onPress={() => router.push('/academias')}
                 style={[
                   styles.academyBadge,
                   { backgroundColor: paperTheme.colors.primary },
@@ -280,9 +214,9 @@ export default function ProfileScreen() {
                     { color: paperTheme.colors.onPrimary },
                   ]}
                 >
-                  {currentGym.name}
+                  {currentGym.name} · Trocar
                 </Text>
-              </View>
+              </TouchableOpacity>
             )}
           </View>
         </View>
@@ -406,28 +340,6 @@ export default function ProfileScreen() {
           </View>
         </View>
 
-        {(!profile.addressZip ||
-          !profile.addressStreet ||
-          !profile.addressCity ||
-          !profile.addressState) && (
-          <TouchableOpacity
-            style={[
-              styles.warningLine,
-              { backgroundColor: paperTheme.colors.errorContainer },
-            ]}
-            onPress={() => router.push('/profile/edit')}
-          >
-            <Text
-              style={[
-                styles.warningLineText,
-                { color: paperTheme.colors.error },
-              ]}
-            >
-              {t('addressInfoRequired')}
-            </Text>
-          </TouchableOpacity>
-        )}
-
         <View style={styles.section}>
           <Text
             style={[
@@ -502,6 +414,8 @@ export default function ProfileScreen() {
             )}
           </View>
         </View>
+
+        <Billing />
 
         <View style={styles.section}>
           <Text
@@ -787,14 +701,5 @@ const styles = StyleSheet.create({
   noPlanText: {
     fontSize: 16,
     marginBottom: 15,
-  },
-  warningLine: {
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-    marginBottom: 20,
-  },
-  warningLineText: {
-    fontSize: 14,
-    textAlign: 'center',
   },
 });

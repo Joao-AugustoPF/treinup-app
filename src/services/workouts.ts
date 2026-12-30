@@ -1,156 +1,123 @@
-import { Query } from 'appwrite';
-import {
-  DATABASE_ID,
-  db,
-  EXERCISES_COLLECTION_ID,
-  WORKOUT_SETS_COLLECTION_ID,
-  WORKOUTS_COLLECTION_ID,
-} from '../api/appwrite-client';
+import { academyPath, request } from '../api/client';
+import type { Api, Page } from '../api/types';
 
-export type Exercise = {
-  id: string;
-  name: string;
-  muscleGroup: string;
-  tutorialUrl?: string;
-  equipmentId?: string;
-};
+export type Exercise = Api['Treino']['exercicios'][number];
+type Entry = Api['Treino']['seriesRealizadas'][number];
 
-export type WorkoutSet = {
-  id: string;
-  exerciseId: string;
-  order: number;
-  series: number;
-  reps: number;
-  imageUrl?: string;
-  rest?: number;
-  loadKg?: number;
-  exercise?: Exercise | null;
-};
+export function seriesRemaining(count: number, done: Entry[]) {
+  return Array.from({ length: count }, (_, i) => i + 1).find(
+    (i) => !done.some((item) => item.serie === i),
+  );
+}
 
-export type Workout = {
-  id: string;
-  title: string;
-  plan: string;
-  tenantId: string;
-  memberProfileId?: string;
-  sets?: WorkoutSet[];
-  imageUrl?: string;
-};
+export async function workoutDetails(
+  academy: string,
+  id: number,
+  signal?: AbortSignal,
+) {
+  const data = await request<Api['Treino']>(
+    academyPath(academy, '/treinos/' + id),
+    { signal },
+  );
+  const exercises = data.exercicios.map((item) => {
+    const done = data.seriesRealizadas.filter(
+      (entry) => entry.exercicioId === item.exercicioId,
+    );
+    const rest = item.descansoSegundos ?? 0;
+    const info = item.movekit;
+    return {
+      id: item.exercicioId,
+      workoutId: id,
+      name: item.nome,
+      muscle:
+        info?.principais.join(' · ') || info?.equipamentos.join(' · ') || '',
+      sets: item.series,
+      reps: item.repeticoes,
+      grams: item.pesoGramas,
+      rest:
+        rest >= 60
+          ? Math.floor(rest / 60) +
+            ' min' +
+            (rest % 60 ? ' ' + (rest % 60) + ' s' : '')
+          : rest + ' s',
+      done,
+      next: seriesRemaining(item.series, done),
+      instructions: [item.descricao, item.orientacoes].filter(Boolean),
+      tips: info
+        ? [
+            info.dificuldade,
+            info.equipamentos.join(', '),
+            info.movimentos.join(', '),
+          ].filter(Boolean)
+        : [],
+      movekit: info,
+      videoId: item.videoId,
+    };
+  });
+  return {
+    id,
+    name: data.nome,
+    focus: [
+      data.tipo,
+      data.frequenciaSemanal ? data.frequenciaSemanal + '× por semana' : '',
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    instructions: data.orientacoes,
+    completed: !!data.concluidoEm,
+    exercises,
+  };
+}
 
-export class WorkoutService {
-  static async getUserWorkouts(
-    user: any | null,
-    tenantId: string
-  ): Promise<Workout[]> {
-    if (!user) {
-      throw new Error('User not authenticated');
-    }
+export type Workout = Awaited<ReturnType<typeof workoutDetails>>;
+export type WorkoutExercise = Workout['exercises'][number];
 
-    if (!tenantId) {
-      console.warn('TenantId não fornecido, usando valor padrão');
-      tenantId = '1';
-    }
+export async function workoutPage(
+  academy: string,
+  student: number,
+  page: number,
+  signal: AbortSignal,
+) {
+  const list = await request<Page<Api['ResumoTreino']>>(
+    academyPath(academy, `/alunos/${student}/treinos?pageSize=5&page=${page}`),
+    { signal },
+  );
+  const items = await Promise.all(
+    list.items.map((w) => workoutDetails(academy, w.id, signal)),
+  );
+  return { items, total: list.total };
+}
 
-    try {
-      const workoutsResponse = await db.listDocuments(
-        DATABASE_ID,
-        WORKOUTS_COLLECTION_ID,
-        [Query.equal('tenantId', tenantId)]
-      );
+export async function logSet(
+  academy: string,
+  exercise: WorkoutExercise,
+  reps: number,
+  kilos: number,
+) {
+  if (
+    !exercise.next ||
+    !Number.isInteger(reps) ||
+    reps < 1 ||
+    reps > 1000 ||
+    !Number.isFinite(kilos) ||
+    kilos < 0 ||
+    kilos > 2000
+  )
+    throw new Error('Confira os valores informados.');
+  const body: Api['Serie'] = {
+    exercicioId: exercise.id,
+    serie: exercise.next,
+    repeticoes: reps,
+    pesoGramas: Math.round(kilos * 1000),
+  };
+  await request(academyPath(academy, `/treinos/${exercise.workoutId}/series`), {
+    method: 'POST',
+    body,
+  });
+}
 
-      const workouts: Workout[] = await Promise.all(
-        workoutsResponse.documents.map(async (workoutDoc) => {
-          try {
-            const setsResponse = await db.listDocuments(
-              DATABASE_ID,
-              WORKOUT_SETS_COLLECTION_ID,
-              [Query.equal('workoutId', workoutDoc.$id)]
-            );
-
-            const sets: WorkoutSet[] = await Promise.all(
-              setsResponse.documents.map(async (set) => {
-                let exerciseInfo: Exercise | null = null;
-                const rawExercise = set.exerciseId as any;
-
-                if (rawExercise && typeof rawExercise === 'object') {
-                  // Already embedded exercise object
-                  exerciseInfo = {
-                    id: rawExercise.$id,
-                    name: rawExercise.name,
-                    muscleGroup: rawExercise.muscleGroup,
-                    tutorialUrl: rawExercise.tutorialUrl,
-                    equipmentId: rawExercise.equipmentId,
-                    // imageUrl: rawExercise.imageUrl,
-                  };
-                } else if (typeof rawExercise === 'string') {
-                  // Fetch exercise by ID
-                  try {
-                    const exerciseDoc: any = await db.getDocument(
-                      DATABASE_ID,
-                      EXERCISES_COLLECTION_ID,
-                      rawExercise
-                    );
-                    exerciseInfo = {
-                      id: exerciseDoc.$id,
-                      name: exerciseDoc.name,
-                      muscleGroup: exerciseDoc.muscleGroup,
-                      tutorialUrl: exerciseDoc.tutorialUrl,
-                      equipmentId: exerciseDoc.equipmentId,
-                      // imageUrl: exerciseDoc.imageUrl,
-                    };
-                  } catch (err) {
-                    console.error(
-                      `Error fetching exercise ${rawExercise}:`,
-                      err
-                    );
-                  }
-                }
-
-                return {
-                  id: set.$id,
-                  exerciseId:
-                    typeof rawExercise === 'string'
-                      ? rawExercise
-                      : rawExercise?.$id ?? '',
-                  order: set.order,
-                  series: set.series,
-                  reps: set.reps,
-                  rest: set.rest,
-                  loadKg: set.loadKg,
-                  exercise: exerciseInfo,
-                  imageUrl: set.imageUrl,
-                };
-              })
-            );
-
-            return {
-              id: workoutDoc.$id,
-              title: workoutDoc.title,
-              plan: workoutDoc.plan,
-              tenantId: workoutDoc.tenantId,
-              memberProfileId: workoutDoc.memberProfileId,
-              imageUrl: workoutDoc.imageUrl,
-              sets: sets.sort((a, b) => a.order - b.order),
-            };
-          } catch (error) {
-            console.error('Error processing workout:', workoutDoc.$id, error);
-            return {
-              id: workoutDoc.$id,
-              title: workoutDoc.title || 'Treino sem título',
-              plan: workoutDoc.plan || '',
-              tenantId: workoutDoc.tenantId,
-              imageUrl: workoutDoc.imageUrl,
-              memberProfileId: workoutDoc.memberProfileId,
-              sets: [],
-            };
-          }
-        })
-      );
-
-      return workouts;
-    } catch (error) {
-      console.error('Error fetching workouts:', error);
-      throw new Error('Failed to fetch workouts');
-    }
-  }
+export function finish(academy: string, id: number) {
+  return request<void>(academyPath(academy, `/treinos/${id}/conclusao`), {
+    method: 'POST',
+  });
 }

@@ -1,109 +1,94 @@
-import { ProfileService } from '@/src/services/profile';
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import {
+  userProfile,
+  type ProfilePatch,
+  type UserProfile,
+} from '../services/profile';
 import { useAuth } from './AuthContext';
+import { useTenant } from './TenantContext';
 
-export type Profile = {
-  id: string;
-  userId: string;
-  name: string;
-  email: string;
-  role: 'USER' | 'TRAINER' | 'OWNER';
-  image?: string;
-  maxBookings?: number;
-  privacy: {
-    publicProfile: boolean;
-    showWorkouts: boolean;
-    showProgress: boolean;
-    showClasses: boolean;
-    showEvaluation: boolean;
-    twoFactorAuth: boolean;
-  };
-  preferences: {
-    showNotificationIcon: boolean;
-  };
-};
-
-interface ProfileContextType {
-  profile: Profile | null;
+type State = {
+  profile: UserProfile | null;
   loading: boolean;
   error: string | null;
   refreshProfile: () => Promise<void>;
-  updateProfile: (data: Partial<Profile>) => Promise<void>;
-}
+  updateProfile: (changes: ProfilePatch) => Promise<void>;
+};
 
-const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
+const ProfileContext = createContext<State | null>(null);
 
-export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({
-  children,
-}) => {
+export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const { membership } = useTenant();
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  const loadProfile = async () => {
-    if (!user) {
-      setProfile(null);
-      setLoading(false);
-      return;
-    }
-
-    try {
-      setLoading(true);
+  const version = useRef(0);
+  const refreshProfile = useCallback(
+    async (signal?: AbortSignal) => {
+      const current = ++version.current;
+      if (!membership || !user) {
+        setProfile(null);
+        setLoading(false);
+        return;
+      }
       setError(null);
-      const userProfile = await ProfileService.getUserProfile(user);
-      setProfile({
-        ...userProfile,
-        maxBookings: userProfile.maxBookings,
-      });
-    } catch (err) {
-      setError('Failed to load profile');
-      console.error('Error loading profile:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateProfile = async (data: Partial<Profile>) => {
-    if (!user) return;
-
-    try {
-      setLoading(true);
-      setError(null);
-      const updatedProfile = await ProfileService.updateProfile(user, data);
-      setProfile(updatedProfile);
-    } catch (err) {
-      setError('Failed to update profile');
-      console.error('Error updating profile:', err);
-      throw err;
-    } finally {
-      setLoading(false);
-    }
-  };
-
+      try {
+        const next = await userProfile(user, membership, undefined, signal);
+        if (!signal?.aborted && version.current === current) setProfile(next);
+      } catch {
+        if (!signal?.aborted && version.current === current)
+          setError('Não foi possível consultar o perfil.');
+      } finally {
+        if (version.current === current) setLoading(false);
+      }
+    },
+    [membership, user],
+  );
   useEffect(() => {
-    loadProfile();
-  }, [user]);
-
+    const controller = new AbortController();
+    void refreshProfile(controller.signal);
+    return () => {
+      controller.abort();
+    };
+  }, [refreshProfile]);
+  async function updateProfile(changes: ProfilePatch) {
+    if (!user || !membership) throw new Error('Selecione uma academia.');
+    const current = ++version.current;
+    try {
+      const next = await userProfile(user, membership, changes);
+      if (current === version.current) {
+        setProfile(next);
+        setError(null);
+      }
+    } finally {
+      if (current === version.current) setLoading(false);
+    }
+  }
   return (
     <ProfileContext.Provider
       value={{
         profile,
         loading,
         error,
-        refreshProfile: loadProfile,
+        refreshProfile: () => refreshProfile(),
         updateProfile,
       }}
     >
       {children}
     </ProfileContext.Provider>
   );
-};
+}
 
-export const useProfile = () => {
+export function useProfile() {
   const context = useContext(ProfileContext);
-  if (context === undefined) {
-    throw new Error('useProfile must be used within a ProfileProvider');
-  }
+  if (!context) throw new Error('O perfil precisa de um ProfileProvider.');
   return context;
-};
+}

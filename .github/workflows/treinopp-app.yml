@@ -1,0 +1,31 @@
+name: Aplicativo TreinOPP
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      EXPO_PUBLIC_TREINOPP_API: https://api.treinopp.example
+      EXPO_PUBLIC_TREINOPP_ISSUER: https://id.treinopp.example/realms/treinopp
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.14.0'
+      - run: npm exec --yes --package=yarn@1.22.22 -- yarn install --frozen-lockfile --non-interactive
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: node node_modules/expo/bin/cli export --platform android --platform ios --max-workers 2
+        env:
+          NODE_ENV: production

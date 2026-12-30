@@ -1,4 +1,3 @@
-import { useAuth } from '@/src/context/AuthContext';
 import { useLocalization } from '@/src/context/LocalizationContext';
 import { useNotifications } from '@/src/context/NotificationContext';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -6,6 +5,8 @@ import { useRouter } from 'expo-router';
 import { ArrowLeft, Bell, Check, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   Platform,
   RefreshControl,
   ScrollView,
@@ -33,10 +34,15 @@ const NotificationIcon = ({ type }: { type: NotificationType }) => {
 export default function NotificationsScreen() {
   const router = useRouter();
   const { t } = useLocalization();
-  const { user } = useAuth();
+
   const { paperTheme } = useTheme();
   const {
     notifications,
+    loading,
+    page,
+    pageCount,
+    changePage,
+    error,
     unreadCount,
     markAsRead,
     markAllAsRead,
@@ -46,6 +52,22 @@ export default function NotificationsScreen() {
   } = useNotifications();
   const [refreshing, setRefreshing] = useState(false);
 
+  const confirmClear = () => {
+    const message = t('clearNoticesConfirm');
+    if (Platform.OS === 'web') {
+      if (window.confirm(message)) void clearAllNotifications();
+      return;
+    }
+    Alert.alert(t('allNotices'), message, [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('allNotices'),
+        style: 'destructive',
+        onPress: () => void clearAllNotifications(),
+      },
+    ]);
+  };
+
   const handleNotificationPress = async (id: string) => {
     await markAsRead(id);
   };
@@ -54,10 +76,6 @@ export default function NotificationsScreen() {
     setRefreshing(true);
     await refreshNotifications();
     setRefreshing(false);
-  };
-
-  const isNotificationRead = (notification: any) => {
-    return notification.readBy?.includes(user?.$id);
   };
 
   return (
@@ -71,6 +89,8 @@ export default function NotificationsScreen() {
         style={[styles.header, { backgroundColor: paperTheme.colors.surface }]}
       >
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={t('goBack')}
           onPress={() => router.back()}
           style={[
             styles.backButton,
@@ -89,7 +109,7 @@ export default function NotificationsScreen() {
               { color: paperTheme.colors.onSurfaceVariant },
             ]}
           >
-            {unreadCount} {t('unread')}
+            {unreadCount} {t(unreadCount === 1 ? 'unreadOne' : 'unread')}
           </Text>
         </View>
       </View>
@@ -101,6 +121,8 @@ export default function NotificationsScreen() {
               styles.actionButton,
               { backgroundColor: paperTheme.colors.surface },
             ]}
+            accessibilityRole="button"
+            disabled={loading || !unreadCount}
             onPress={markAllAsRead}
           >
             <Check size={20} color={paperTheme.colors.primary} />
@@ -119,7 +141,9 @@ export default function NotificationsScreen() {
               styles.clearButton,
               { backgroundColor: paperTheme.colors.surface },
             ]}
-            onPress={clearAllNotifications}
+            accessibilityRole="button"
+            disabled={loading}
+            onPress={confirmClear}
           >
             <Trash2 size={20} color={paperTheme.colors.error} />
             <Text
@@ -129,13 +153,14 @@ export default function NotificationsScreen() {
                 { color: paperTheme.colors.error },
               ]}
             >
-              {t('delete')}
+              {t('allNotices')}
             </Text>
           </TouchableOpacity>
         </View>
       )}
 
       <ScrollView
+        key={page}
         style={styles.content}
         refreshControl={
           <RefreshControl
@@ -146,21 +171,33 @@ export default function NotificationsScreen() {
           />
         }
       >
-        {notifications.length === 0 ? (
+        {loading ? (
+          <ActivityIndicator color={paperTheme.colors.primary} />
+        ) : error ? (
+          <View>
+            <Text
+              accessibilityRole="alert"
+              style={{ color: paperTheme.colors.error }}
+            >
+              {error}
+            </Text>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={onRefresh}
+              style={styles.actionButton}
+            >
+              <Text style={{ color: paperTheme.colors.primary }}>
+                {t('retry')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ) : notifications.length === 0 ? (
           <View style={styles.emptyState}>
             <Bell size={48} color={paperTheme.colors.onSurfaceVariant} />
             <Text
               style={[
                 styles.emptyTitle,
                 { color: paperTheme.colors.onSurface },
-              ]}
-            >
-              {t('noNotifications')}
-            </Text>
-            <Text
-              style={[
-                styles.emptyText,
-                { color: paperTheme.colors.onSurfaceVariant },
               ]}
             >
               {t('noNotifications')}
@@ -173,7 +210,7 @@ export default function NotificationsScreen() {
               style={[
                 styles.notificationCard,
                 { backgroundColor: paperTheme.colors.surface },
-                !isNotificationRead(notification) && {
+                !notification.read && {
                   borderLeftColor: paperTheme.colors.primary,
                 },
               ]}
@@ -209,8 +246,13 @@ export default function NotificationsScreen() {
                 </Text>
               </View>
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={t('delete') + ' ' + notification.title}
                 style={styles.deleteButton}
-                onPress={() => clearNotification(notification.id)}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  void clearNotification(notification.id);
+                }}
               >
                 <Trash2 size={16} color={paperTheme.colors.onSurfaceVariant} />
               </TouchableOpacity>
@@ -218,6 +260,49 @@ export default function NotificationsScreen() {
           ))
         )}
       </ScrollView>
+      {pageCount > 1 && (
+        <View style={styles.pages}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.pageButton}
+            disabled={loading || page === 0}
+            onPress={() => void changePage(page - 1)}
+          >
+            <Text
+              style={{
+                textAlign: 'center',
+                color:
+                  page === 0
+                    ? paperTheme.colors.onSurfaceDisabled
+                    : paperTheme.colors.primary,
+              }}
+            >
+              {t('newerNotices')}
+            </Text>
+          </TouchableOpacity>
+          <Text style={{ color: paperTheme.colors.onSurface }}>
+            {page + 1} / {pageCount}
+          </Text>
+          <TouchableOpacity
+            accessibilityRole="button"
+            style={styles.pageButton}
+            disabled={loading || page + 1 >= pageCount}
+            onPress={() => void changePage(page + 1)}
+          >
+            <Text
+              style={{
+                textAlign: 'center',
+                color:
+                  page + 1 >= pageCount
+                    ? paperTheme.colors.onSurfaceDisabled
+                    : paperTheme.colors.primary,
+              }}
+            >
+              {t('olderNotices')}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }
@@ -263,6 +348,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionButtonText: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: 'bold',
   },
@@ -288,10 +374,14 @@ const styles = StyleSheet.create({
     marginTop: 20,
     marginBottom: 10,
   },
-  emptyText: {
-    fontSize: 16,
-    textAlign: 'center',
+  pages: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingBottom: 24,
   },
+  pageButton: { flex: 1, paddingVertical: 16 },
   notificationCard: {
     flexDirection: 'row',
     borderRadius: 12,

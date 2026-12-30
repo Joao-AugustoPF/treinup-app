@@ -1,59 +1,71 @@
-import { ResizeMode, Video } from 'expo-av';
-import { useState } from 'react';
-import { Platform, StyleSheet } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { useEvent } from 'expo';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  type StyleProp,
+  type ViewStyle,
+  View,
+} from 'react-native';
+import { Button, Text } from 'react-native-paper';
+import { mediaUrl } from '@/src/services/files';
 
-type VideoPlayerProps = {
-  uri: string;
-  style?: any;
+type Props = {
+  academyId: number;
+  fileId: number;
+  style?: StyleProp<ViewStyle>;
 };
 
-export default function VideoPlayer({ uri, style }: VideoPlayerProps) {
-  const [status, setStatus] = useState({});
-
-  if (Platform.OS === 'web') {
-    // Create a style object specifically for web video
-    const webVideoStyle = {
-      width: '100%',
-      height: style?.height || 300,
-      backgroundColor: '#000',
-      objectFit: 'contain',
-    };
-
-    return <video style={webVideoStyle} controls playsInline src={uri} />;
-  }
-
-  // For YouTube videos
-  if (uri.includes('youtube.com') || uri.includes('youtu.be')) {
-    const videoId = uri.split('v=')[1] || uri.split('/').pop();
-    const embedUrl = `https://www.youtube.com/embed/${videoId}`;
-
-    return (
-      <WebView
-        style={[styles.video, style]}
-        source={{ uri: embedUrl }}
-        allowsFullscreenVideo
-      />
-    );
-  }
-
-  // For direct video files
+function Playback({
+  source,
+  retry,
+  style,
+}: {
+  source: string;
+  retry: () => void;
+  style: Props['style'];
+}) {
+  const player = useVideoPlayer(source);
+  const state = useEvent(player, 'statusChange', { status: player.status });
+  if (state.status === 'error')
+    return <Button onPress={retry}>Reabrir vídeo</Button>;
   return (
-    <Video
-      style={[styles.video, style]}
-      source={{ uri }}
-      useNativeControls
-      resizeMode={ResizeMode.CONTAIN}
-      isLooping={false}
-      onPlaybackStatusUpdate={(status) => setStatus(status)}
+    <VideoView
+      player={player}
+      style={style}
+      nativeControls
+      contentFit="contain"
     />
   );
 }
 
-const styles = StyleSheet.create({
-  video: {
-    width: '100%',
-    aspectRatio: 16 / 9,
-    backgroundColor: '#000',
-  },
-});
+export default function VideoPlayer({ academyId, fileId, style }: Props) {
+  const [source, setSource] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => setAttempt((v) => v + 1);
+  useEffect(() => {
+    const controller = new AbortController();
+    setSource(undefined);
+    setFailed(false);
+    mediaUrl(academyId, fileId, controller.signal)
+      .then((url) => {
+        if (!controller.signal.aborted) setSource(url);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, [academyId, fileId, attempt]);
+
+  if (failed)
+    return (
+      <View>
+        <Text>Não foi possível carregar o vídeo.</Text>
+        <Button onPress={retry}>Tentar novamente</Button>
+      </View>
+    );
+  if (!source)
+    return <ActivityIndicator accessibilityLabel="Carregando vídeo" />;
+  return <Playback source={source} retry={retry} style={style} />;
+}

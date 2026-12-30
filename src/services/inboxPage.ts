@@ -1,0 +1,31 @@
+import type { Api } from '../api/types';
+
+const pageSize = 20;
+type Load = (query: string) => Promise<Api['PaginaAvisos']>;
+
+export async function loadInboxPage(requested: number, load: Load) {
+  if (!Number.isSafeInteger(requested) || requested < 0) {
+    throw new Error('Página de avisos inválida.');
+  }
+  const read = (page: number) =>
+    load('?page=' + page + '&pageSize=' + pageSize);
+  let data = await read(requested);
+
+  // Se a última página ficou vazia após uma exclusão, volte à última disponível.
+  const last = Math.max(0, Math.ceil(data.total / pageSize) - 1);
+  const page = Math.min(requested, last);
+  if (page !== requested && data.total > 0) data = await read(page);
+  return {
+    page,
+    pageCount: Math.ceil(data.total / pageSize),
+    unreadCount: data.naoLidas,
+    notifications: data.items.map((n) => ({
+      id: String(n.id),
+      type: n.tipo,
+      title: n.titulo,
+      message: n.mensagem,
+      read: n.lida,
+      createdAt: new Date(n.criadoEm),
+    })),
+  };
+}

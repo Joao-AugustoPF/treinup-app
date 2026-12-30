@@ -1,14 +1,18 @@
-import { useAuth } from '@/src/context/AuthContext';
+import { usePlan } from '@/src/context/PlanContext';
 import { useGym } from '@/src/context/GymContext';
 import { useTheme } from '@/src/context/ThemeContext';
+import { measurements, recordMeasurement } from '@/src/services/progress';
 import {
-  DEFAULT_GYM_ID,
-  ProgressService,
+  METRIC_UNITS,
+  percentChange,
   type MetricGroup,
+  type MetricValues,
   type MetricType,
-} from '@/src/services/progress';
+} from '@/src/services/measurements';
+import { Button, TextInput as Field } from 'react-native-paper';
+import { useFocusEffect } from 'expo-router';
 import { Ruler, Scale, TrendingDown, TrendingUp } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
@@ -20,13 +24,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { BarChart, LineChart, PieChart } from 'react-native-gifted-charts';
+import { LineChart, PieChart } from 'react-native-gifted-charts';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const HORIZONTAL_PADDING = 20 * 2; // 20px de padding em cada lado do card
 const chartWidth = SCREEN_WIDTH - HORIZONTAL_PADDING;
-
-const COLORS = ['rgba(255,20,147,0.7)', '#FF4444', '#FFD93D', '#6C5CE7'];
 
 // Map de metricType para nome amigável
 const METRIC_LABELS: Record<MetricType, string> = {
@@ -55,33 +57,6 @@ const METRIC_LABELS: Record<MetricType, string> = {
   body_temp: 'Temperatura Corporal',
 };
 
-// Map de metricType para unidade
-const METRIC_UNITS: Record<MetricType, string> = {
-  weight: 'kg',
-  body_fat_pct: '%',
-  lean_mass_pct: '%',
-  bmi: '',
-  muscle_mass: '%',
-  bone_mass: 'kg',
-  body_water_pct: '%',
-  bmr: 'kcal',
-  metabolic_age: 'anos',
-  visceral_fat: '',
-  waist_circ: 'cm',
-  hip_circ: 'cm',
-  wh_ratio: '',
-  chest_circ: 'cm',
-  arm_circ: 'cm',
-  thigh_circ: 'cm',
-  calf_circ: 'cm',
-  rest_hr: 'bpm',
-  bp_systolic: 'mmHg',
-  bp_diastolic: 'mmHg',
-  vo2max: 'ml/kg/min',
-  height: 'cm',
-  body_temp: '°C',
-};
-
 // Agrupamentos de métricas para exibição na tela
 const METRIC_CATEGORIES = {
   composicaoCorporal: [
@@ -103,13 +78,11 @@ const METRIC_CATEGORIES = {
 };
 
 export default function ProgressScreen() {
-  const { user } = useAuth();
+  const { academyInfo } = usePlan();
   const { currentGym } = useGym();
   const { paperTheme } = useTheme();
   const [metricGroups, setMetricGroups] = useState<MetricGroup[]>([]);
-  const [latestMetrics, setLatestMetrics] = useState<
-    Record<MetricType, number | undefined>
-  >({} as Record<MetricType, number | undefined>);
+  const [latestMetrics, setLatestMetrics] = useState<MetricValues>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<
@@ -118,85 +91,44 @@ export default function ProgressScreen() {
 
   const [refreshing, setRefreshing] = useState(false);
 
-
-  useEffect(() => {
-    loadMetrics();
-  }, [user]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
+  const current = useRef<AbortController | null>(null);
+  const loadMetrics = useCallback(async () => {
+    current.current?.abort();
+    const controller = new AbortController();
+    current.current = controller;
+    setError(null);
     try {
-      await loadMetrics();
-    } catch (err) {
-      console.error('Error refreshing progress data:', err);
+      if (!currentGym?.studentId || !academyInfo) return;
+      const result = await measurements(
+        currentGym.id,
+        currentGym.studentId,
+        academyInfo.timezone,
+        controller.signal,
+      );
+      if (controller.signal.aborted) return;
+      setMetricGroups(result.groups);
+      setLatestMetrics(result.latest);
+    } catch {
+      if (!controller.signal.aborted)
+        setError('Falha ao carregar dados de progresso.');
     } finally {
-      setRefreshing(false);
-    }
-  };
-
-  /**
-   * Carrega métricas do usuário
-   *
-   * Na implementação com Appwrite:
-   * 1. Obtém o perfil do usuário pelo userId
-   * 2. Busca métricas onde memberProfileId = perfil.$id e tenantId = DEFAULT_TENANT_ID
-   * 3. Agrupa métricas por data para exibição
-   */
-  const loadMetrics = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      // Definindo a relação correta com Appwrite:
-      // - Na implementação real, buscaríamos primeiro o perfil do usuário
-      // - Depois buscaríamos as métricas associadas a esse perfil
-      // - Cada registro de métrica contém tenantId = DEFAULT_TENANT_ID
-      const gymId = DEFAULT_GYM_ID; // Usamos o ID da academia padrão
-
-      const groups = await ProgressService.getMetricsByDate(user, gymId);
-      setMetricGroups(groups);
-
-      if (groups.length > 0) {
-        const latest = await ProgressService.getLatestMetrics(user, gymId);
-        setLatestMetrics(latest);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
       }
-    } catch (err) {
-      setError('Falha ao carregar dados de progresso');
-      console.error('Error loading metrics:', err);
-    } finally {
-      setLoading(false);
     }
+  }, [currentGym, academyInfo]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadMetrics();
+      return () => current.current?.abort();
+    }, [loadMetrics]),
+  );
+  const onRefresh = () => {
+    setRefreshing(true);
+    void loadMetrics();
   };
-
-  const getChange = (metricType: MetricType) => {
-    if (metricGroups.length < 2) return '0.0';
-
-    const latest =
-      metricGroups[metricGroups.length - 1].metrics[metricType] || 0;
-    const previous =
-      metricGroups[metricGroups.length - 2].metrics[metricType] || 0;
-
-    if (previous === 0) return '0.0';
-
-    const change = ((latest - previous) / previous) * 100;
-    return change.toFixed(1);
-  };
-
-  // Mock weekly volume data if needed
-  const getWeeklyVolumeData = () => {
-    // In a real app, this would calculate from workout history
-    const weeks = ['Sem1', 'Sem2', 'Sem3', 'Sem4'];
-    return weeks.map((week, index) => ({
-      value: Math.floor(Math.random() * 5000) + 5000, // Random values between 5000-10000kg
-      label: week,
-      frontColor: 'rgba(255,20,147,0.7)',
-      topLabelComponent: () => (
-        <Text style={{ color: '#ccc', fontSize: 10, marginBottom: 4 }}>
-          {Math.floor(Math.random() * 5000) + 5000}kg
-        </Text>
-      ),
-    }));
-  };
+  const getChange = (type: MetricType) => percentChange(metricGroups, type);
 
   // Determina se uma tendência crescente é positiva ou negativa para o tipo de métrica
   const isIncreasePositive = (metricType: MetricType): boolean => {
@@ -265,7 +197,7 @@ export default function ProgressScreen() {
 
   // Preparar as principais métricas para display
   const prepareMainMetrics = () => {
-    const metricTypes: { type: MetricType; icon: any }[] = [
+    const metricTypes: { type: MetricType; icon: typeof Scale }[] = [
       { type: 'weight', icon: Scale },
       { type: 'body_fat_pct', icon: TrendingDown },
       { type: 'muscle_mass', icon: TrendingUp },
@@ -277,7 +209,7 @@ export default function ProgressScreen() {
       value:
         latestMetrics[type] !== undefined
           ? `${latestMetrics[type]} ${METRIC_UNITS[type]}`
-          : 'N/A',
+          : '—',
       change: getChange(type),
       icon,
       inverted: !isIncreasePositive(type),
@@ -286,90 +218,27 @@ export default function ProgressScreen() {
 
   const metrics = prepareMainMetrics();
 
-  // Preparar dados para gráfico de linha (Peso + Gordura)
-  const prepareLineChartData = () => {
-    const weightData = metricGroups
-      .map((group) => {
-        const date = new Date(group.date);
-        const formattedDate = date.toLocaleDateString('pt-BR', {
-          month: 'short',
-          year: '2-digit',
-        });
-
-        if (group.metrics.weight !== undefined) {
-          return {
-            value: group.metrics.weight,
-            dataPointText: group.metrics.weight.toString(),
-            label: formattedDate,
-            customDataPoint: () => (
-              <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  backgroundColor: 'rgba(255,20,147,0.7)',
-                  borderRadius: 5,
-                }}
-              />
-            ),
-          };
-        }
-        return null;
-      })
-      .filter(Boolean) as any[];
-
-    const bodyFatData = metricGroups
-      .map((group) => {
-        const date = new Date(group.date);
-        const formattedDate = date.toLocaleDateString('pt-BR', {
-          month: 'short',
-          year: '2-digit',
-        });
-
-        if (group.metrics.body_fat_pct !== undefined) {
-          return {
-            value: group.metrics.body_fat_pct,
-            dataPointText: `${group.metrics.body_fat_pct}%`,
-            label: formattedDate,
-            dataSet: 2,
-            customDataPoint: () => (
-              <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  backgroundColor: '#FF4444',
-                  borderRadius: 5,
-                }}
-              />
-            ),
-          };
-        }
-        return null;
-      })
-      .filter(Boolean) as any[];
-
-    return [...weightData, ...bodyFatData];
-  };
-
-  const lineChartData = prepareLineChartData();
-
-  // Preparar dados para gráfico de barras (Volume semanal)
-  const barChartData = getWeeklyVolumeData();
-
+  const points = (type: MetricType) =>
+    metricGroups.flatMap(({ date, metrics: values }) => {
+      const value = values[type];
+      return value === undefined
+        ? []
+        : [
+            {
+              value,
+              label: date.toLocaleDateString('pt-BR', {
+                day: '2-digit',
+                month: '2-digit',
+              }),
+            },
+          ];
+    });
+  const weightData = points('weight');
+  const fatData = points('body_fat_pct');
   // Preparar dados para o radar/medidas corporais
   const prepareBodyMeasurements = () => {
     if (metricGroups.length < 1) return null;
 
-    const firstGroup = metricGroups[0];
-    const latestGroup = metricGroups[metricGroups.length - 1];
-
-    const measurementLabels = [
-      'Peito',
-      'Cintura',
-      'Quadril',
-      'Braço',
-      'Coxa',
-      'Panturrilha',
-    ];
     const measurementTypes: MetricType[] = [
       'chest_circ',
       'waist_circ',
@@ -379,15 +248,20 @@ export default function ProgressScreen() {
       'calf_circ',
     ];
 
+    const series = measurementTypes.flatMap((type) => {
+      const values = metricGroups
+        .map((g) => g.metrics[type])
+        .filter((v): v is number => v !== undefined);
+      return values.length >= 2
+        ? [{ type, first: values[0], last: values[values.length - 1] }]
+        : [];
+    });
+    if (!series.length) return null;
     return {
-      initialValues: measurementTypes.map(
-        (type) => firstGroup.metrics[type] ?? 0
-      ),
-      currentValues: measurementTypes.map(
-        (type) => latestGroup.metrics[type] ?? 0
-      ),
-      labels: measurementLabels,
-      types: measurementTypes,
+      initialValues: series.map((v) => v.first),
+      currentValues: series.map((v) => v.last),
+      labels: series.map((v) => METRIC_LABELS[v.type].slice(0, 4)),
+      types: series.map((v) => v.type),
     };
   };
 
@@ -397,9 +271,14 @@ export default function ProgressScreen() {
   const preparePieData = () => {
     if (metricGroups.length === 0) return [];
 
-    const bodyFat = latestMetrics.body_fat_pct ?? 0;
-    const leanMass = latestMetrics.lean_mass_pct ?? 100 - bodyFat;
-
+    const bodyFat = metricGroups.at(-1)?.metrics.body_fat_pct;
+    const leanMass = metricGroups.at(-1)?.metrics.lean_mass_pct;
+    if (
+      bodyFat === undefined ||
+      leanMass === undefined ||
+      bodyFat + leanMass === 0
+    )
+      return [];
 
     return [
       {
@@ -421,7 +300,7 @@ export default function ProgressScreen() {
 
   // Preparar dados para as métricas por categoria
   const getCategoryMetrics = (
-    category: 'composicaoCorporal' | 'medidas' | 'saude'
+    category: 'composicaoCorporal' | 'medidas' | 'saude',
   ) => {
     const metricTypes = METRIC_CATEGORIES[category];
     return metricTypes.map((type) => ({
@@ -437,9 +316,6 @@ export default function ProgressScreen() {
     }));
   };
 
-  const weightData = lineChartData.filter((point) => !point.dataSet);
-  const fatData = lineChartData.filter((point) => point.dataSet === 2);
-
   return (
     <View
       style={[
@@ -447,7 +323,7 @@ export default function ProgressScreen() {
         { backgroundColor: paperTheme.colors.background },
       ]}
     >
-      <ScrollView 
+      <ScrollView
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -476,6 +352,13 @@ export default function ProgressScreen() {
         </View>
 
         <View style={styles.content}>
+          {currentGym?.studentId && (
+            <AddMeasurement
+              academy={currentGym.id}
+              student={currentGym.studentId}
+              refresh={loadMetrics}
+            />
+          )}
           {metricGroups.length === 0 ? (
             <View
               style={[
@@ -553,12 +436,12 @@ export default function ProgressScreen() {
                             Number(metric.change) === 0
                               ? paperTheme.colors.surfaceVariant
                               : metric.inverted
-                              ? Number(metric.change) > 0
-                                ? paperTheme.colors.error
-                                : paperTheme.colors.primary
-                              : Number(metric.change) > 0
-                              ? paperTheme.colors.primary
-                              : paperTheme.colors.error,
+                                ? Number(metric.change) > 0
+                                  ? paperTheme.colors.error
+                                  : paperTheme.colors.primary
+                                : Number(metric.change) > 0
+                                  ? paperTheme.colors.primary
+                                  : paperTheme.colors.error,
                         },
                       ]}
                     >
@@ -569,7 +452,7 @@ export default function ProgressScreen() {
                         ]}
                       >
                         {Number(metric.change) > 0 ? '+' : ''}
-                        {metric.change}%
+                        {metric.change === null ? '—' : metric.change + '%'}
                       </Text>
                     </View>
                   </View>
@@ -782,7 +665,7 @@ export default function ProgressScreen() {
                       >
                         {metric.value !== undefined
                           ? `${metric.value} ${metric.unit}`
-                          : 'N/A'}
+                          : '—'}
                       </Text>
                       <View
                         style={[
@@ -792,8 +675,8 @@ export default function ProgressScreen() {
                               Number(metric.change) === 0
                                 ? paperTheme.colors.surfaceVariant
                                 : metric.isPositiveChange
-                                ? paperTheme.colors.primary
-                                : paperTheme.colors.error,
+                                  ? paperTheme.colors.primary
+                                  : paperTheme.colors.error,
                           },
                         ]}
                       >
@@ -804,7 +687,7 @@ export default function ProgressScreen() {
                           ]}
                         >
                           {Number(metric.change) > 0 ? '+' : ''}
-                          {metric.change}%
+                          {metric.change === null ? '—' : metric.change + '%'}
                         </Text>
                       </View>
                     </View>
@@ -812,163 +695,69 @@ export default function ProgressScreen() {
                 </View>
               </View>
 
-              {/* Bar Chart - Weekly Volume */}
-              {/* <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: paperTheme.colors.onSurface },
-                  ]}
-                >
-                  Volume de Treino Semanal
-                </Text>
-                <View
-                  style={[
-                    styles.chartCard,
-                    { backgroundColor: paperTheme.colors.surface },
-                  ]}
-                >
-                  <BarChart
-                    data={barChartData}
-                    barWidth={30}
-                    spacing={20}
-                    frontColor={paperTheme.colors.primary}
-                    initialSpacing={20}
-                    noOfSections={5}
-                    height={200}
-                    width={SCREEN_WIDTH - 60}
-                    maxValue={10000}
-                    hideRules={false}
-                    xAxisLabelTextStyle={{
-                      color: paperTheme.colors.onSurfaceVariant,
-                    }}
-                    yAxisTextStyle={{
-                      color: paperTheme.colors.onSurfaceVariant,
-                    }}
-                    yAxisLabelTexts={['0', '2500', '5000', '7500', '10000']}
-                    showYAxisIndices
-                    yAxisIndicesColor={`${paperTheme.colors.onSurface}10`}
-                    yAxisColor={`${paperTheme.colors.onSurface}10`}
-                    xAxisColor={`${paperTheme.colors.onSurface}10`}
-                    rulesColor={`${paperTheme.colors.onSurface}10`}
-                  />
-                </View>
-              </View> */}
+              {bodyMeasurements && (
+                <>
+                  <View style={styles.section}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { color: paperTheme.colors.onSurface },
+                      ]}
+                    >
+                      Medidas Corporais
+                    </Text>
+                    <View
+                      style={[
+                        styles.chartCard,
+                        { backgroundColor: paperTheme.colors.surface },
+                      ]}
+                    >
+                      {bodyMeasurements && (
+                        <View style={styles.measurementsContainer}>
+                          <View style={styles.legendContainer}>
+                            <View style={styles.legendItem}>
+                              <View
+                                style={[
+                                  styles.legendColor,
+                                  {
+                                    backgroundColor: paperTheme.colors.primary,
+                                  },
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.legendText,
+                                  { color: paperTheme.colors.onSurfaceVariant },
+                                ]}
+                              >
+                                Atual
+                              </Text>
+                            </View>
+                            <View style={styles.legendItem}>
+                              <View
+                                style={[
+                                  styles.legendColor,
+                                  {
+                                    backgroundColor: `${paperTheme.colors.error}80`,
+                                  },
+                                ]}
+                              />
+                              <Text
+                                style={[
+                                  styles.legendText,
+                                  { color: paperTheme.colors.onSurfaceVariant },
+                                ]}
+                              >
+                                Inicial
+                              </Text>
+                            </View>
+                          </View>
 
-              {/* Measurements Visualization */}
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: paperTheme.colors.onSurface },
-                  ]}
-                >
-                  Medidas Corporais
-                </Text>
-                <View
-                  style={[
-                    styles.chartCard,
-                    { backgroundColor: paperTheme.colors.surface },
-                  ]}
-                >
-                  {bodyMeasurements && (
-                    <View style={styles.measurementsContainer}>
-                      <View style={styles.legendContainer}>
-                        <View style={styles.legendItem}>
-                          <View
-                            style={[
-                              styles.legendColor,
-                              { backgroundColor: paperTheme.colors.primary },
-                            ]}
-                          />
-                          <Text
-                            style={[
-                              styles.legendText,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Atual
-                          </Text>
-                        </View>
-                        <View style={styles.legendItem}>
-                          <View
-                            style={[
-                              styles.legendColor,
-                              {
-                                backgroundColor: `${paperTheme.colors.error}80`,
-                              },
-                            ]}
-                          />
-                          <Text
-                            style={[
-                              styles.legendText,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Inicial
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Measurements Comparison Table */}
-                      <View style={styles.measurementsTable}>
-                        <View
-                          style={[
-                            styles.tableHeader,
-                            {
-                              borderBottomColor:
-                                paperTheme.colors.surfaceVariant,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.tableHeaderText,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Medida
-                          </Text>
-                          <Text
-                            style={[
-                              styles.tableHeaderText,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Inicial
-                          </Text>
-                          <Text
-                            style={[
-                              styles.tableHeaderText,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Atual
-                          </Text>
-                          <Text
-                            style={[
-                              styles.tableHeaderText,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Dif.
-                          </Text>
-                        </View>
-
-                        {bodyMeasurements.labels.map((label, index) => {
-                          const initialValue =
-                            bodyMeasurements.initialValues[index];
-                          const currentValue =
-                            bodyMeasurements.currentValues[index];
-                          const diff = currentValue - initialValue;
-                          const metricType = bodyMeasurements.types[index];
-                          const isPositive = isIncreasePositive(metricType);
-
-                          return (
+                          {/* Measurements Comparison Table */}
+                          <View style={styles.measurementsTable}>
                             <View
-                              key={label}
                               style={[
-                                styles.tableRow,
+                                styles.tableHeader,
                                 {
                                   borderBottomColor:
                                     paperTheme.colors.surfaceVariant,
@@ -977,195 +766,346 @@ export default function ProgressScreen() {
                             >
                               <Text
                                 style={[
-                                  styles.tableCellText,
-                                  { color: paperTheme.colors.onSurface },
+                                  styles.tableHeaderText,
+                                  { color: paperTheme.colors.onSurfaceVariant },
                                 ]}
                               >
-                                {label}
+                                Medida
                               </Text>
                               <Text
                                 style={[
-                                  styles.tableCellText,
-                                  { color: paperTheme.colors.onSurface },
+                                  styles.tableHeaderText,
+                                  { color: paperTheme.colors.onSurfaceVariant },
                                 ]}
                               >
-                                {initialValue} cm
+                                Inicial
                               </Text>
                               <Text
                                 style={[
-                                  styles.tableCellText,
-                                  { color: paperTheme.colors.onSurface },
+                                  styles.tableHeaderText,
+                                  { color: paperTheme.colors.onSurfaceVariant },
                                 ]}
                               >
-                                {currentValue} cm
+                                Atual
                               </Text>
                               <Text
                                 style={[
-                                  styles.tableCellDiff,
-                                  {
-                                    color:
-                                      diff === 0
-                                        ? paperTheme.colors.onSurfaceVariant
-                                        : diff > 0 === isPositive
-                                        ? paperTheme.colors.primary
-                                        : paperTheme.colors.error,
-                                  },
+                                  styles.tableHeaderText,
+                                  { color: paperTheme.colors.onSurfaceVariant },
                                 ]}
                               >
-                                {diff > 0 ? '+' : ''}
-                                {diff.toFixed(1)}
+                                Dif.
                               </Text>
                             </View>
-                          );
-                        })}
-                      </View>
 
-                      {/* Visual Bar Representation */}
-                      <View style={styles.measurementsBars}>
-                        {bodyMeasurements.labels.map((label, index) => {
-                          const initialValue =
-                            bodyMeasurements.initialValues[index];
-                          const currentValue =
-                            bodyMeasurements.currentValues[index];
-                          const maxValue = Math.max(
-                            ...bodyMeasurements.initialValues,
-                            ...bodyMeasurements.currentValues
-                          );
-                          const initialPercent =
-                            (initialValue / maxValue) * 100;
-                          const currentPercent =
-                            (currentValue / maxValue) * 100;
+                            {bodyMeasurements.labels.map((label, index) => {
+                              const initialValue =
+                                bodyMeasurements.initialValues[index];
+                              const currentValue =
+                                bodyMeasurements.currentValues[index];
+                              const diff = currentValue - initialValue;
+                              const metricType = bodyMeasurements.types[index];
+                              const isPositive = isIncreasePositive(metricType);
 
-                          return (
-                            <View
-                              key={label}
-                              style={styles.measurementBarGroup}
-                            >
-                              <Text
-                                style={[
-                                  styles.measurementBarLabel,
-                                  { color: paperTheme.colors.onSurface },
-                                ]}
-                              >
-                                {label}
-                              </Text>
-                              <View style={styles.measurementBarContainer}>
+                              return (
                                 <View
+                                  key={label}
                                   style={[
-                                    styles.measurementBar,
+                                    styles.tableRow,
                                     {
-                                      width: `${initialPercent}%`,
-                                      backgroundColor: `${paperTheme.colors.error}80`,
+                                      borderBottomColor:
+                                        paperTheme.colors.surfaceVariant,
                                     },
                                   ]}
-                                />
-                                <View
-                                  style={[
-                                    styles.measurementBar,
-                                    {
-                                      width: `${currentPercent}%`,
-                                      backgroundColor:
-                                        paperTheme.colors.primary,
-                                      marginTop: 4,
-                                    },
-                                  ]}
-                                />
-                              </View>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    </View>
-                  )}
-                </View>
-              </View>
+                                >
+                                  <Text
+                                    style={[
+                                      styles.tableCellText,
+                                      { color: paperTheme.colors.onSurface },
+                                    ]}
+                                  >
+                                    {label}
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.tableCellText,
+                                      { color: paperTheme.colors.onSurface },
+                                    ]}
+                                  >
+                                    {initialValue} cm
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.tableCellText,
+                                      { color: paperTheme.colors.onSurface },
+                                    ]}
+                                  >
+                                    {currentValue} cm
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.tableCellDiff,
+                                      {
+                                        color:
+                                          diff === 0
+                                            ? paperTheme.colors.onSurfaceVariant
+                                            : diff > 0 === isPositive
+                                              ? paperTheme.colors.primary
+                                              : paperTheme.colors.error,
+                                      },
+                                    ]}
+                                  >
+                                    {diff > 0 ? '+' : ''}
+                                    {diff.toFixed(1)}
+                                  </Text>
+                                </View>
+                              );
+                            })}
+                          </View>
 
-              {/* Pie Chart - Body Composition */}
-              <View style={styles.section}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: paperTheme.colors.onSurface },
-                  ]}
-                >
-                  Composição Corporal
-                </Text>
-                <View
-                  style={[
-                    styles.chartCard,
-                    { backgroundColor: paperTheme.colors.surface },
-                  ]}
-                >
-                  <View style={styles.pieChartContainer}>
-                    <PieChart
-                      data={pieChartData.map((item) => ({
-                        ...item,
-                        color:
-                          item.legend === 'Massa Magra'
-                            ? paperTheme.colors.primary
-                            : paperTheme.colors.error,
-                      }))}
-                      radius={120}
-                      showText
-                      textColor={paperTheme.colors.surface}
-                      textSize={20}
-                      fontWeight="bold"
-                      focusOnPress
-                      centerLabelComponent={() => (
-                        <View style={styles.pieChartCenter}>
-                          <Text
-                            style={[
-                              styles.pieChartCenterText,
-                              { color: paperTheme.colors.onSurface },
-                            ]}
-                          >
-                            {latestMetrics.weight !== undefined
-                              ? `${latestMetrics.weight}kg`
-                              : ''}
-                          </Text>
-                          <Text
-                            style={[
-                              styles.pieChartCenterSubtext,
-                              { color: paperTheme.colors.onSurfaceVariant },
-                            ]}
-                          >
-                            Peso Atual
-                          </Text>
+                          {/* Visual Bar Representation */}
+                          <View style={styles.measurementsBars}>
+                            {bodyMeasurements.labels.map((label, index) => {
+                              const initialValue =
+                                bodyMeasurements.initialValues[index];
+                              const currentValue =
+                                bodyMeasurements.currentValues[index];
+                              const maxValue = Math.max(
+                                ...bodyMeasurements.initialValues,
+                                ...bodyMeasurements.currentValues,
+                              );
+                              const initialPercent =
+                                (initialValue / maxValue) * 100;
+                              const currentPercent =
+                                (currentValue / maxValue) * 100;
+
+                              return (
+                                <View
+                                  key={label}
+                                  style={styles.measurementBarGroup}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.measurementBarLabel,
+                                      { color: paperTheme.colors.onSurface },
+                                    ]}
+                                  >
+                                    {label}
+                                  </Text>
+                                  <View style={styles.measurementBarContainer}>
+                                    <View
+                                      style={[
+                                        styles.measurementBar,
+                                        {
+                                          width: `${initialPercent}%`,
+                                          backgroundColor: `${paperTheme.colors.error}80`,
+                                        },
+                                      ]}
+                                    />
+                                    <View
+                                      style={[
+                                        styles.measurementBar,
+                                        {
+                                          width: `${currentPercent}%`,
+                                          backgroundColor:
+                                            paperTheme.colors.primary,
+                                          marginTop: 4,
+                                        },
+                                      ]}
+                                    />
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
                         </View>
                       )}
-                    />
+                    </View>
                   </View>
-                  <View style={styles.legendContainer}>
-                    {pieChartData.map((item, index) => (
-                      <View key={index} style={styles.legendItem}>
-                        <View
-                          style={[
-                            styles.legendColor,
-                            {
-                              backgroundColor:
-                                item.legend === 'Massa Magra'
-                                  ? paperTheme.colors.primary
-                                  : paperTheme.colors.error,
-                            },
-                          ]}
+                </>
+              )}
+              {pieChartData.length > 0 && (
+                <>
+                  <View style={styles.section}>
+                    <Text
+                      style={[
+                        styles.sectionTitle,
+                        { color: paperTheme.colors.onSurface },
+                      ]}
+                    >
+                      Composição Corporal
+                    </Text>
+                    <View
+                      style={[
+                        styles.chartCard,
+                        { backgroundColor: paperTheme.colors.surface },
+                      ]}
+                    >
+                      <View style={styles.pieChartContainer}>
+                        <PieChart
+                          data={pieChartData.map((item) => ({
+                            ...item,
+                            color:
+                              item.legend === 'Massa Magra'
+                                ? paperTheme.colors.primary
+                                : paperTheme.colors.error,
+                          }))}
+                          radius={120}
+                          showText
+                          textColor={paperTheme.colors.surface}
+                          textSize={20}
+                          fontWeight="bold"
+                          focusOnPress
+                          centerLabelComponent={() => (
+                            <View style={styles.pieChartCenter}>
+                              <Text
+                                style={[
+                                  styles.pieChartCenterText,
+                                  { color: paperTheme.colors.onSurface },
+                                ]}
+                              >
+                                {latestMetrics.weight !== undefined
+                                  ? `${latestMetrics.weight}kg`
+                                  : ''}
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.pieChartCenterSubtext,
+                                  { color: paperTheme.colors.onSurfaceVariant },
+                                ]}
+                              >
+                                Peso Atual
+                              </Text>
+                            </View>
+                          )}
                         />
-                        <Text
-                          style={[
-                            styles.legendText,
-                            { color: paperTheme.colors.onSurfaceVariant },
-                          ]}
-                        >
-                          {item.legend}: {item.text}
-                        </Text>
                       </View>
-                    ))}
+                      <View style={styles.legendContainer}>
+                        {pieChartData.map((item, index) => (
+                          <View key={index} style={styles.legendItem}>
+                            <View
+                              style={[
+                                styles.legendColor,
+                                {
+                                  backgroundColor:
+                                    item.legend === 'Massa Magra'
+                                      ? paperTheme.colors.primary
+                                      : paperTheme.colors.error,
+                                },
+                              ]}
+                            />
+                            <Text
+                              style={[
+                                styles.legendText,
+                                { color: paperTheme.colors.onSurfaceVariant },
+                              ]}
+                            >
+                              {item.legend}: {item.text}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    </View>
                   </View>
-                </View>
-              </View>
+                </>
+              )}
             </>
           )}
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+function AddMeasurement({
+  academy,
+  student,
+  refresh,
+}: {
+  academy: string;
+  student: number;
+  refresh: () => Promise<void>;
+}) {
+  const [type, setType] = useState<MetricType>('weight');
+  const [input, setInput] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [message, setMessage] = useState('');
+  const [saving, setSaving] = useState(false);
+  const {
+    paperTheme: { colors },
+  } = useTheme();
+  async function save() {
+    if (saving) return;
+    const value = input.trim().replace(',', '.');
+    if (
+      !/^\d+(\.\d+)?$/.test(value) ||
+      !Number.isFinite(Number(value)) ||
+      (type === 'weight' && Number(value) <= 0)
+    ) {
+      setMessage('Informe uma medida válida.');
+      return;
+    }
+    setSaving(true);
+    setMessage('');
+    try {
+      await recordMeasurement(academy, student, type, Number(value));
+      setInput('');
+      setExpanded(false);
+      await refresh();
+    } catch {
+      setMessage(
+        'Não foi possível registrar a medida. Confira o valor e sua conexão.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <View style={{ marginBottom: 16 }}>
+      <Button
+        mode="outlined"
+        disabled={saving}
+        onPress={() => setExpanded(!expanded)}
+      >
+        {expanded ? 'Cancelar' : 'Registrar medida'}
+      </Button>
+      {expanded && (
+        <View style={{ gap: 10, marginTop: 12 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {(Object.keys(METRIC_LABELS) as MetricType[]).map((k) => (
+              <Button
+                key={k}
+                disabled={saving}
+                mode={k === type ? 'contained' : 'text'}
+                onPress={() => {
+                  setType(k);
+                  setInput('');
+                  setMessage('');
+                }}
+              >
+                {METRIC_LABELS[k]}
+              </Button>
+            ))}
+          </ScrollView>
+          <Field
+            mode="outlined"
+            label={METRIC_LABELS[type] + ' (' + METRIC_UNITS[type] + ')'}
+            value={input}
+            onChangeText={setInput}
+            keyboardType="decimal-pad"
+            maxLength={10}
+          />
+          {message && <Text style={{ color: colors.error }}>{message}</Text>}
+          <Button
+            mode="contained"
+            onPress={save}
+            disabled={!input.trim() || saving}
+            loading={saving}
+          >
+            Salvar medida
+          </Button>
+        </View>
+      )}
     </View>
   );
 }

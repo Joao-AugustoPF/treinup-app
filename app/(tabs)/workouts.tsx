@@ -1,10 +1,14 @@
 import VideoPlayer from '@/components/VideoPlayer';
-import { useAuth } from '@/src/context/AuthContext';
+import { SetEntry, MoveKitCredit } from '@/src/components/SetEntry';
+import { Button } from 'react-native-paper';
+import { useFocusEffect } from 'expo-router';
 import { useGym } from '@/src/context/GymContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
-  WorkoutService,
-  type Exercise,
+  workoutPage,
+  workoutDetails,
+  finish,
+  type WorkoutExercise,
   type Workout,
 } from '@/src/services/workouts';
 import {
@@ -17,11 +21,10 @@ import {
   Timer,
   X,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useRef, useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Dimensions,
-  Image,
+  Alert,
   Modal,
   Platform,
   ScrollView,
@@ -31,120 +34,84 @@ import {
   View,
 } from 'react-native';
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-
-// Define a complete exercise type that includes all the fields needed by the UI
-type WorkoutExercise = Exercise & {
-  imageUrl?: string;
-  video?: string;
-  sets?: number;
-  reps?: string;
-  rest?: string;
-  instructions?: string[];
-  tips?: string[];
-  muscle?: string;
-};
-
-// Define uma interface para representar o treino no formato que a UI espera
-interface UIWorkout {
-  id: string;
-  name: string;
-  focus: string;
-  imageUrl: string;
-  exercises: WorkoutExercise[];
-}
-
 export default function WorkoutsScreen() {
-  const { user } = useAuth();
   const { currentGym } = useGym();
   const { paperTheme } = useTheme();
-  const [workouts, setWorkouts] = useState<UIWorkout[]>([]);
-  const [selectedExercise, setSelectedExercise] =
-    useState<WorkoutExercise | null>(null);
-  const [showModal, setShowModal] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [workouts, setWorkouts] = useState<Workout[]>([]);
+  const [selected, setSelected] = useState<WorkoutExercise | null>(null);
+  const [loading, setLoading] = useState(true);
   const [showVideo, setShowVideo] = useState(false);
-
-  useEffect(() => {
-    if (currentGym) {
-      loadWorkouts();
-    }
-  }, [user, currentGym]);
-
-  const loadWorkouts = async () => {
-    if (!currentGym) {
-      setError('Por favor, selecione uma academia nas configurações do perfil');
-      return;
-    }
-
-    try {
+  const [error, setError] = useState('');
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const [finishing, setFinishing] = useState<number | null>(null);
+  const latest = useRef<AbortController | null>(null);
+  const gym = currentGym?.id;
+  const student = currentGym?.studentId;
+  const selectedExercise = workouts
+    .find((w) => w.id === selected?.workoutId)
+    ?.exercises.find((e) => e.id === selected?.id);
+  const loadWorkouts = useCallback(
+    async (index = 0) => {
+      latest.current?.abort();
+      const controller = new AbortController();
+      latest.current = controller;
+      setError('');
       setLoading(true);
-      setError(null);
-
-      const userWorkouts = await WorkoutService.getUserWorkouts(
-        user,
-        currentGym.tenantId
+      try {
+        if (!gym || !student) return;
+        const result = await workoutPage(
+          gym,
+          student,
+          index,
+          controller.signal,
+        );
+        if (controller.signal.aborted) return;
+        setWorkouts((prev) =>
+          index === 0 ? result.items : [...prev, ...result.items],
+        );
+        setPage(index);
+        setMore((index + 1) * 5 < result.total);
+      } catch {
+        if (!controller.signal.aborted)
+          setError('Não foi possível carregar os treinos.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    },
+    [gym, student],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      void loadWorkouts();
+      return () => latest.current?.abort();
+    }, [loadWorkouts]),
+  );
+  async function reload(id: number) {
+    if (!gym) return;
+    const next = await workoutDetails(gym, id);
+    setWorkouts((old) => old.map((w) => (w.id === id ? next : w)));
+  }
+  async function conclude(id: number) {
+    if (!gym || finishing) return;
+    setFinishing(id);
+    try {
+      await finish(gym, id);
+      await reload(id);
+    } catch {
+      Alert.alert(
+        'Não foi possível concluir o treino.',
+        'Reabra o treino e confira as séries registradas.',
       );
-
-      // Converter os treinos para o formato usado pela UI
-      const uiWorkouts = userWorkouts.map((workout) =>
-        formatWorkoutForUI(workout)
-      );
-      setWorkouts(uiWorkouts);
-    } catch (err) {
-      setError('Falha ao carregar os treinos. Por favor, tente novamente.');
-      console.error('Error loading workouts:', err);
     } finally {
-      setLoading(false);
+      setFinishing(null);
     }
-  };
-
-  const handleExercisePress = (exercise: WorkoutExercise) => {
-    setSelectedExercise(exercise);
-    setShowModal(true);
+  }
+  const handleExercisePress = (item: WorkoutExercise) => {
     setShowVideo(false);
+    setSelected(item);
   };
-
-  const handleWatchVideo = () => {
-    setShowVideo(true);
-  };
-
-  const formatRestTime = (seconds: number | undefined): string => {
-    if (!seconds) return '0s';
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    const remainingSeconds = seconds % 60;
-    return remainingSeconds > 0
-      ? `${minutes} min ${remainingSeconds}s`
-      : `${minutes} min`;
-  };
-
-  // Transform a workout to a format compatible with the UI
-  const formatWorkoutForUI = (workout: Workout): UIWorkout => {
-    return {
-      id: workout.id,
-      name: workout.title,
-      focus: workout.plan,
-      imageUrl: workout.imageUrl || '',
-      exercises:
-        workout.sets?.map((set) => {
-          const exerciseInfo = set.exercise!;
-          return {
-            id: set.exerciseId || exerciseInfo.id,
-            name: exerciseInfo.name,
-            muscle: exerciseInfo.muscleGroup,
-            sets: set.series,
-            reps: `${set.reps}`,
-            rest: formatRestTime(set.rest),
-            imageUrl: set.imageUrl || '',
-            video: exerciseInfo.tutorialUrl || '',
-            instructions: ['Execute o movimento com foco na técnica correta.'],
-            tips: ['Mantenha a postura adequada durante todo o exercício.'],
-          } as WorkoutExercise;
-        }) || [],
-    };
-  };
+  const handleWatchVideo = () => setShowVideo((value) => !value);
 
   return (
     <View
@@ -194,7 +161,7 @@ export default function WorkoutsScreen() {
                     styles.retryButton,
                     { backgroundColor: paperTheme.colors.primary },
                   ]}
-                  onPress={loadWorkouts}
+                  onPress={() => loadWorkouts()}
                 >
                   <Text
                     style={[
@@ -231,10 +198,19 @@ export default function WorkoutsScreen() {
                     { backgroundColor: paperTheme.colors.surface },
                   ]}
                 >
-                  <Image
-                    source={{ uri: workout.imageUrl }}
-                    style={styles.workoutImage}
-                  />
+                  <View
+                    style={[
+                      styles.workoutImage,
+                      {
+                        backgroundColor: paperTheme.colors.primary,
+                        alignItems: 'flex-end',
+                        justifyContent: 'flex-end',
+                        padding: 24,
+                      },
+                    ]}
+                  >
+                    <Dumbbell size={96} color="rgba(255,255,255,0.4)" />
+                  </View>
                   <View
                     style={[
                       styles.workoutOverlay,
@@ -242,7 +218,7 @@ export default function WorkoutsScreen() {
                     ]}
                   />
                   <View style={styles.workoutContent}>
-                    <View>
+                    <View style={{ flex: 1 }}>
                       <Text style={[styles.workoutName, { color: '#FFFFFF' }]}>
                         {workout.name}
                       </Text>
@@ -259,12 +235,24 @@ export default function WorkoutsScreen() {
                       <Text
                         style={[styles.exerciseCountText, { color: '#FFFFFF' }]}
                       >
-                        {workout.exercises.length} exercícios
+                        {workout.exercises.length === 1
+                          ? '1 exercício'
+                          : workout.exercises.length + ' exercícios'}
                       </Text>
                     </View>
                   </View>
 
                   <View style={styles.exerciseList}>
+                    {!!workout.instructions && (
+                      <Text
+                        style={{
+                          color: paperTheme.colors.onSurface,
+                          marginBottom: 12,
+                        }}
+                      >
+                        {workout.instructions}
+                      </Text>
+                    )}
                     {workout.exercises.map((exercise) => (
                       <TouchableOpacity
                         key={exercise.id}
@@ -287,16 +275,17 @@ export default function WorkoutsScreen() {
                             },
                           ]}
                         >
-                          <Image
-                            source={{ uri: exercise.imageUrl }}
+                          <View
                             style={[
                               styles.exerciseImage,
                               {
-                                borderWidth: 1,
-                                borderColor: 'rgba(0,0,0,0.1)',
+                                alignItems: 'center',
+                                justifyContent: 'center',
                               },
                             ]}
-                          />
+                          >
+                            <Dumbbell color={paperTheme.colors.primary} />
+                          </View>
                           <View style={styles.exerciseDetails}>
                             <Text
                               style={[
@@ -335,7 +324,7 @@ export default function WorkoutsScreen() {
                                     { color: '#000000' },
                                   ]}
                                 >
-                                  {exercise.sets}
+                                  {exercise.done.length}/{exercise.sets}
                                 </Text>
                               </View>
                               <View style={styles.statColumn}>
@@ -376,15 +365,40 @@ export default function WorkoutsScreen() {
                         </View>
                       </TouchableOpacity>
                     ))}
+                    <Button
+                      mode="contained"
+                      disabled={
+                        workout.completed ||
+                        finishing !== null ||
+                        workout.exercises.some((e) => e.next !== undefined)
+                      }
+                      onPress={() => conclude(workout.id)}
+                      loading={finishing === workout.id}
+                    >
+                      {workout.completed
+                        ? 'Treino concluído'
+                        : 'Concluir treino'}
+                    </Button>
                   </View>
                 </View>
               ))
             )}
           </View>
+          {more && !loading && (
+            <Button onPress={() => loadWorkouts(page + 1)}>
+              Treinos anteriores
+            </Button>
+          )}
+          <MoveKitCredit />
         </View>
       </ScrollView>
 
-      <Modal visible={showModal} animationType="slide" transparent>
+      <Modal
+        visible={!!selectedExercise}
+        onRequestClose={() => setSelected(null)}
+        animationType="slide"
+        transparent
+      >
         <View
           style={[
             styles.modalContainer,
@@ -403,7 +417,7 @@ export default function WorkoutsScreen() {
                 { backgroundColor: 'rgba(0,0,0,0.5)' },
               ]}
               onPress={() => {
-                setShowModal(false);
+                setSelected(null);
                 setShowVideo(false);
               }}
             >
@@ -412,16 +426,21 @@ export default function WorkoutsScreen() {
 
             {selectedExercise && (
               <ScrollView>
-                {showVideo && selectedExercise.video ? (
+                {showVideo && selectedExercise.videoId && gym ? (
                   <VideoPlayer
-                    uri={selectedExercise.video}
+                    academyId={Number(gym)}
+                    fileId={selectedExercise.videoId}
                     style={styles.modalVideo}
                   />
                 ) : (
-                  <Image
-                    source={{ uri: selectedExercise.imageUrl }}
-                    style={styles.modalImage}
-                  />
+                  <View
+                    style={[
+                      styles.modalImage,
+                      { alignItems: 'center', justifyContent: 'center' },
+                    ]}
+                  >
+                    <Dumbbell size={64} color={paperTheme.colors.primary} />
+                  </View>
                 )}
 
                 <View style={styles.modalBody}>
@@ -457,7 +476,9 @@ export default function WorkoutsScreen() {
                             { color: paperTheme.colors.onSurface },
                           ]}
                         >
-                          {selectedExercise.sets} séries
+                          {selectedExercise.sets === 1
+                            ? '1 série'
+                            : selectedExercise.sets + ' séries'}
                         </Text>
                         <Text
                           style={[
@@ -514,7 +535,14 @@ export default function WorkoutsScreen() {
                     </View>
                   </View>
 
-                  {selectedExercise.instructions && (
+                  {gym && (
+                    <SetEntry
+                      gym={gym}
+                      item={selectedExercise}
+                      onChange={() => reload(selectedExercise.workoutId)}
+                    />
+                  )}
+                  {!!selectedExercise.instructions.length && (
                     <View style={styles.section}>
                       <View style={styles.sectionHeader}>
                         <Info size={20} color={paperTheme.colors.primary} />
@@ -543,12 +571,12 @@ export default function WorkoutsScreen() {
                               {instruction}
                             </Text>
                           </View>
-                        )
+                        ),
                       )}
                     </View>
                   )}
 
-                  {selectedExercise.tips && (
+                  {!!selectedExercise.tips.length && (
                     <View style={styles.section}>
                       <View style={styles.sectionHeader}>
                         <Info size={20} color={paperTheme.colors.primary} />
@@ -576,7 +604,7 @@ export default function WorkoutsScreen() {
                     </View>
                   )}
 
-                  {selectedExercise.video && (
+                  {!!selectedExercise.videoId && (
                     <TouchableOpacity
                       style={[
                         styles.watchButton,

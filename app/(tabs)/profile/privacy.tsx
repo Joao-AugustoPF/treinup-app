@@ -2,7 +2,8 @@ import { useAuth } from '@/src/context/AuthContext';
 import { useLocalization } from '@/src/context/LocalizationContext';
 import { usePrivacy } from '@/src/context/PrivacyContext';
 import { useTheme } from '@/src/context/ThemeContext';
-import { ProfileService } from '@/src/services/profile';
+import { issuer } from '@/src/api/config';
+import * as Browser from 'expo-web-browser';
 import { useRouter } from 'expo-router';
 import { ArrowLeft, Key, Lock, Shield, Users } from 'lucide-react-native';
 import { useState } from 'react';
@@ -19,11 +20,12 @@ import { Switch } from 'react-native-paper';
 
 export default function PrivacyScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { logout } = useAuth();
   const { t } = useLocalization();
   const {
     privacySettings,
     updatePrivacySetting,
+    refreshPrivacySettings,
     isLoading: privacyLoading,
   } = usePrivacy();
   const { paperTheme } = useTheme();
@@ -34,9 +36,8 @@ export default function PrivacyScreen() {
     try {
       setLoading(true);
       setError(null);
-      // The privacy settings are loaded by the usePrivacy hook
-      // This function is just for retry functionality
-    } catch (error) {
+      await refreshPrivacySettings();
+    } catch {
       setError(t('failedToLoadPrivacySettings'));
     } finally {
       setLoading(false);
@@ -45,53 +46,59 @@ export default function PrivacyScreen() {
 
   const handleTogglePrivacy = async (
     key: keyof typeof privacySettings,
-    value: boolean
+    value: boolean,
   ) => {
     try {
       setLoading(true);
       await updatePrivacySetting(key, value);
-      // Alert.alert(t('success'), t('languageUpdated'));
-    } catch (error) {
-      Alert.alert(t('error'), t('failedToUpdateLanguage'));
+    } catch {
+      Alert.alert(t('error'), t('failedToUpdateSettings'));
     } finally {
       setLoading(false);
     }
   };
 
-  const handleChangePassword = async () => {
+  const security = async (deletion = false) => {
+    setLoading(true);
     try {
-      setLoading(true);
-      await ProfileService.initiatePasswordReset(user);
-      Alert.alert(t('resetPassword'), t('resetLinkSent'));
-    } catch (error) {
-      Alert.alert(t('error'), t('failedToInitiateReset'));
+      await Browser.openBrowserAsync(
+        issuer +
+          '/account/' +
+          (deletion ? '' : '#/account-security/signing-in'),
+      );
+      if (deletion) {
+        await logout();
+        router.replace('/login');
+      }
+    } catch {
+      Alert.alert(
+        t('error'),
+        'Confira a conta no navegador antes de tentar novamente.',
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDeleteAccount = async () => {
-    Alert.alert(t('deleteAccount'), t('deleteConfirmation'), [
-      { text: t('cancel'), style: 'cancel' },
-      {
-        text: t('delete'),
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            setLoading(true);
-            await ProfileService.deleteAccount(user);
-            router.replace('/(auth)/login');
-          } catch (error) {
-            Alert.alert(t('error'), 'Failed to delete account');
-          } finally {
-            setLoading(false);
-          }
+  const handleDeleteAccount = () =>
+    Alert.alert(
+      t('deleteAccount'),
+      'Na área pessoal do Keycloak, escolha excluir conta e confirme sua identidade. Ao voltar, você sairá do app.',
+      [
+        { text: t('cancel'), style: 'cancel' },
+        {
+          text: 'Abrir minha conta',
+          style: 'destructive',
+          onPress: () => security(true),
         },
-      },
-    ]);
-  };
+      ],
+    );
 
-  const settings = [
+  type Item = { icon: typeof Lock; label: string } & (
+    | { type: 'switch'; value: boolean; onToggle: () => void }
+    | { type: 'link' | 'button' | 'danger'; onPress: () => void }
+  );
+  const settings: { id: string; title: string; items: Item[] }[] = [
     {
       id: 'visibility',
       title: t('profileVisibility'),
@@ -103,7 +110,7 @@ export default function PrivacyScreen() {
           onToggle: () =>
             handleTogglePrivacy(
               'publicProfile',
-              !privacySettings.publicProfile
+              !privacySettings.publicProfile,
             ),
           type: 'switch',
         },
@@ -116,19 +123,14 @@ export default function PrivacyScreen() {
         {
           icon: Lock,
           label: t('twoFactorAuth'),
-          value: privacySettings.twoFactorAuth,
-          onToggle: () =>
-            handleTogglePrivacy(
-              'twoFactorAuth',
-              !privacySettings.twoFactorAuth
-            ),
-          type: 'switch',
+          type: 'button',
+          onPress: () => security(),
         },
         {
           icon: Key,
           label: t('changePassword'),
           type: 'button',
-          onPress: handleChangePassword,
+          onPress: () => security(),
         },
         {
           icon: Shield,

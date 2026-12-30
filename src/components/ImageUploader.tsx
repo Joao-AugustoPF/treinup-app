@@ -1,9 +1,8 @@
-import { USER_AVATARS_BUCKET_ID } from '@/src/api/appwrite-client';
-import { useAuth } from '@/src/context/AuthContext';
-import { ProfileService } from '@/src/services/profile';
+import { useProfile } from '@/src/context/ProfileContext';
+import { useTenant } from '../context/TenantContext';
+import { uploadImage as storeImage } from '../services/files';
 import { Ionicons } from '@expo/vector-icons';
-import { ID } from 'appwrite';
-import * as FileSicker from 'expo-image-picker';
+import * as ImagePicker from 'expo-image-picker';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -14,19 +13,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Client, Storage } from 'react-native-appwrite';
 import { useLocalization } from '../context/LocalizationContext';
-
-const client = new Client()
-  .setEndpoint(process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT || '')
-  .setProject(process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID || '');
-
-const storage = new Storage(client);
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB in bytes
 
 interface ImageUploaderProps {
-  onUploadComplete: () => void;
   size?: number;
   borderColor?: string;
   iconColor?: string;
@@ -34,7 +25,6 @@ interface ImageUploaderProps {
 }
 
 export const ImageUploader: React.FC<ImageUploaderProps> = ({
-  onUploadComplete,
   size = 100,
   borderColor = '#fff',
   iconColor = '#fff',
@@ -42,84 +32,45 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
 }) => {
   const [isUploading, setIsUploading] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
-  const { user } = useAuth();
+  const { membership } = useTenant();
+  const { updateProfile } = useProfile();
   const { t } = useLocalization();
-
-  const requestPermissions = async () => {
-    if (Platform.OS !== 'web') {
-      const { status: cameraStatus } =
-        await FileSicker.requestCameraPermissionsAsync();
-      const { status: galleryStatus } =
-        await FileSicker.requestMediaLibraryPermissionsAsync();
-
-      if (cameraStatus !== 'granted' || galleryStatus !== 'granted') {
-        Alert.alert(
-          'Permission Required',
-          'Please grant camera and gallery permissions to upload images.'
-        );
-        return false;
-      }
-    }
-    return true;
-  };
 
   const checkFileSize = (fileSize: number) => {
     if (fileSize > MAX_FILE_SIZE) {
-      Alert.alert(
-        'File Too Large',
-        'The selected image is too large. Please choose an image smaller than 5MB.'
-      );
+      Alert.alert('Imagem muito grande', 'Escolha uma imagem de até 5 MB.');
       return false;
     }
     return true;
   };
 
-  const uploadImage = async (asset: any) => {
+  const uploadImage = async (asset: ImagePicker.ImagePickerAsset) => {
+    if (!membership || !checkFileSize(asset.fileSize ?? 0)) return;
     try {
       setIsUploading(true);
-
-      if (!checkFileSize(asset.fileSize)) {
-        setIsUploading(false);
-        return;
-      }
-
-      const fileName = asset.fileName
-        ? `avatar-${user?.$id}.${new Date().getTime()}-${asset.fileName}`
-        : `avatar-${user?.$id}.${new Date().getTime()}-${asset.uri
-            .split('/')
-            .pop()}`;
-
-      // 2️⃣ upload it – now the SDK will find payload.file
-      const uploaded = await storage.createFile(
-        USER_AVATARS_BUCKET_ID,
-        ID.unique(),
-        {
-          name: fileName,
-          type: asset.mimeType,
-          size: asset.fileSize,
-          uri: asset.uri,
-        }
-      );
-
-      // 3️⃣ get a public URL & update the profile
-      const url = storage.getFileView(USER_AVATARS_BUCKET_ID, uploaded.$id);
-      await ProfileService.updateUserAvatar(user, url.toString());
-
-      onUploadComplete();
-    } catch (error) {
-      console.error('Error uploading image:', error);
-      Alert.alert('Error', 'Failed to upload image. Please try again.');
+      const fotoId = await storeImage(membership.academiaId, asset.uri);
+      await updateProfile({ fotoId });
+    } catch {
+      Alert.alert('Erro', 'Falha ao enviar a imagem. Tente novamente.');
     } finally {
       setIsUploading(false);
     }
   };
 
   const takePhoto = async () => {
-    const hasPermission = await requestPermissions();
-    if (!hasPermission) return;
+    if (
+      Platform.OS !== 'web' &&
+      !(await ImagePicker.requestCameraPermissionsAsync()).granted
+    ) {
+      Alert.alert(
+        'Câmera indisponível',
+        'Autorize o uso da câmera para tirar uma foto.',
+      );
+      return;
+    }
 
     try {
-      const result = await FileSicker.launchCameraAsync({
+      const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
@@ -129,18 +80,14 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
       if (!result.canceled && result.assets[0].uri) {
         await uploadImage(result.assets[0]);
       }
-    } catch (error) {
-      console.error('Error taking photo:', error);
-      Alert.alert('Error', 'Failed to take photo. Please try again.');
+    } catch {
+      Alert.alert('Erro', 'Não foi possível tirar a foto.');
     }
   };
 
   const pickImage = async () => {
-    const hasPermission = await requestPermissions();
-    if (!hasPermission) return;
-
     try {
-      const result = await FileSicker.launchImageLibraryAsync({
+      const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
         aspect: [1, 1],
@@ -150,20 +97,17 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
       if (!result.canceled && result.assets[0].uri) {
         await uploadImage(result.assets[0]);
       }
-    } catch (error) {
-      console.error('Error picking image:', error);
-      Alert.alert('Error', 'Failed to pick image. Please try again.');
+    } catch {
+      Alert.alert('Erro', 'Não foi possível escolher a foto.');
     }
   };
 
   const removePhoto = async () => {
     try {
       setIsUploading(true);
-      await ProfileService.updateProfile(user, { photoURL: null });
-      onUploadComplete();
-    } catch (error) {
-      console.error('Error removing photo:', error);
-      Alert.alert('Error', 'Failed to remove photo. Please try again.');
+      await updateProfile({ fotoId: null });
+    } catch {
+      Alert.alert('Erro', 'Não foi possível remover a foto.');
     } finally {
       setIsUploading(false);
     }

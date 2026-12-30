@@ -8,7 +8,7 @@ import { Button, Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function Index() {
-  const { user, isLoading: isLoadingAuth } = useAuth();
+  const { user, isLoading: isLoadingAuth, error, refresh } = useAuth();
   const { activeTenantId, isLoading: isLoadingTenant } = useTenant();
 
   if (isLoadingAuth || isLoadingTenant) {
@@ -19,9 +19,7 @@ export default function Index() {
     );
   }
 
-  // if (user && !activeTenantId) {
-  //   return <Redirect href="/plans" />;
-  // }
+  if (user && !activeTenantId) return <Redirect href="/academias" />;
 
   if (user) {
     return <Redirect href="/profile" />;
@@ -50,6 +48,11 @@ export default function Index() {
           </View>
 
           <View style={styles.buttonContainer}>
+            {error && (
+              <Button textColor="white" onPress={() => refresh()}>
+                Tentar reconectar
+              </Button>
+            )}
             <Button
               mode="contained"
               onPress={() => router.push('/login')}

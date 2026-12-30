@@ -1,14 +1,18 @@
-import { DATABASE_ID, PROFILES_COLLECTION_ID, db } from '@/src/api/appwrite-client';
-import { useAuth } from '@/src/context/AuthContext';
+import { useFocusEffect } from 'expo-router';
 import { useGym } from '@/src/context/GymContext';
-import { useProfile } from '@/src/context/ProfileContext';
+import { usePlan } from '@/src/context/PlanContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
-  ScheduleService,
+  book,
+  cancel,
+  hour,
+  upcomingDates,
+  availableSlots as loadSlots,
+  evaluationSchedule,
+  type Slot,
   type Schedule,
   type Trainer,
 } from '@/src/services/schedule';
-import { Query } from 'appwrite';
 import {
   Calendar,
   CalendarCheck,
@@ -20,7 +24,7 @@ import {
   User,
   X,
 } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -31,26 +35,28 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
 
 export default function ScheduleScreen() {
-  const { user } = useAuth();
+  const { academyInfo } = usePlan();
   const { currentGym } = useGym();
   const { paperTheme } = useTheme();
-  const { profile, loading: profileLoading, refreshProfile } = useProfile();
+  const gym = currentGym?.id;
+  const student = currentGym?.studentId;
+  const timeZone = academyInfo?.timezone ?? 'America/Sao_Paulo';
   const [showNewSchedule, setShowNewSchedule] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedTime, setSelectedTime] = useState<string | null>(null);
   const [selectedTrainer, setSelectedTrainer] = useState<string | null>(null);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [availableDates, setAvailableDates] = useState<Date[]>([]);
+  const availableDates = useMemo(() => upcomingDates(timeZone), [timeZone]);
   const [availableTrainers, setAvailableTrainers] = useState<Trainer[]>([]);
-  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [availableSlots, setAvailableSlots] = useState<Slot[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [dateLoading, setDateLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [slotLoading, setSlotLoading] = useState(false);
   const [scheduleToReschedule, setScheduleToReschedule] =
     useState<Schedule | null>(null);
@@ -59,7 +65,7 @@ export default function ScheduleScreen() {
     completed: false,
     cancelled: false,
   });
-  const [localMaxBookings, setLocalMaxBookings] = useState<number | undefined>(undefined);
+  const [maxBookings, setMaxBookings] = useState(0);
 
   // Animation values
   const upcomingAnimation = useRef(new Animated.Value(1)).current;
@@ -106,264 +112,143 @@ export default function ScheduleScreen() {
       duration: 300,
       useNativeDriver: true,
     }).start();
-  }, [expandedSections]);
+  }, [
+    expandedSections,
+    upcomingAnimation,
+    completedAnimation,
+    cancelledAnimation,
+    upcomingIconRotation,
+    completedIconRotation,
+    cancelledIconRotation,
+  ]);
 
-  useEffect(() => {
-    let mounted = true;
-
-    const loadData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        if (!currentGym) {
-          setError('Selecione uma academia nas configurações do perfil');
-          setLoading(false);
-          return;
-        }
-
-        const [dates, trainers, userSchedules] = await Promise.all([
-          ScheduleService.getAvailableDates(),
-          ScheduleService.getAvailableTrainers(),
-          ScheduleService.getUserSchedules(user),
-        ]);
-
-        // Separate upcoming and past/cancelled schedules for debugging
-        const upcoming = userSchedules.filter(
-          (s) => s.status === 'booked' && new Date(s.date) >= new Date()
-        );
-        const history = userSchedules.filter(
-          (s) => s.status === 'cancelled' || new Date(s.date) < new Date()
-        );
-        
-        if (mounted) {
-          setAvailableDates(dates);
-          setAvailableTrainers(trainers);
-          setSchedules(userSchedules);
-        }
-      } catch (err) {
-        if (mounted) {
-          setError('Falha ao carregar dados. Tente novamente.');
-          console.error('Error loading schedule data:', err);
-        }
-      } finally {
-        if (mounted) {
-          setLoading(false);
-        }
-      }
-    };
-
-    loadData();
-
-    return () => {
-      mounted = false;
-    };
-  }, [user, currentGym]);
-
-  // Função para buscar apenas o maxBookings do perfil
-  const fetchMaxBookings = async () => {
+  const current = useRef<AbortController | null>(null);
+  const [revision, refreshSlots] = useState(0);
+  const loadData = useCallback(async () => {
+    current.current?.abort();
+    const controller = new AbortController();
+    current.current = controller;
+    setError(null);
     try {
-      if (!user) return;
-      
-      const profilesResponse = await db.listDocuments(
-        DATABASE_ID,
-        PROFILES_COLLECTION_ID,
-        [Query.equal('userId', user.$id)]
+      if (!gym || !student) return;
+      const data = await evaluationSchedule(
+        gym,
+        student,
+        timeZone,
+        controller.signal,
       );
-
-      if (profilesResponse.documents.length > 0) {
-        const profileDoc = profilesResponse.documents[0];
-        setLocalMaxBookings(profileDoc.maxBookings ?? 0);
+      if (controller.signal.aborted) return;
+      setAvailableTrainers(data.trainers);
+      setSchedules(data.events);
+      setMaxBookings(data.limit);
+      refreshSlots((n) => n + 1);
+    } catch {
+      if (!controller.signal.aborted)
+        setError('Falha ao consultar a agenda de avaliações.');
+    } finally {
+      if (!controller.signal.aborted) {
+        setLoading(false);
+        setRefreshing(false);
       }
-    } catch (error) {
-      console.error('Error fetching maxBookings:', error);
     }
-  };
-
-  // Atualizar localMaxBookings quando o profile carregar
-  useEffect(() => {
-    if (profile?.maxBookings !== undefined) {
-      setLocalMaxBookings(profile.maxBookings);
-    }
-  }, [profile?.maxBookings]);
-
-  // Buscar maxBookings na primeira carga
-  useEffect(() => {
-    if (user && !localMaxBookings) {
-      fetchMaxBookings();
-    }
-  }, [user, localMaxBookings]);
-
-  const onRefresh = async () => {
+  }, [gym, student, timeZone]);
+  useFocusEffect(
+    useCallback(() => {
+      void loadData();
+      return () => current.current?.abort();
+    }, [loadData]),
+  );
+  const onRefresh = () => {
     setRefreshing(true);
-    try {
-      if (!currentGym) {
-        setError('Selecione uma academia nas configurações do perfil');
-        return;
-      }
-
-      // Buscar maxBookings atualizado
-      await fetchMaxBookings();
-
-      const [dates, trainers, userSchedules] = await Promise.all([
-        ScheduleService.getAvailableDates(),
-        ScheduleService.getAvailableTrainers(),
-        ScheduleService.getUserSchedules(user),
-      ]);
-
-      setAvailableDates(dates);
-      setAvailableTrainers(trainers);
-      setSchedules(userSchedules);
-      setError(null);
-    } catch (err) {
-      setError('Falha ao atualizar dados. Tente novamente.');
-      console.error('Error refreshing schedule data:', err);
-    } finally {
-      setRefreshing(false);
-    }
+    void loadData();
   };
-
-  // Load available time slots when a date is selected
   useEffect(() => {
-    const loadTimeSlots = async () => {
-      if (selectedDate) {
-        try {
-          setSlotLoading(true);
-          const slots = await ScheduleService.getAvailableSlots(
-            selectedDate,
-            selectedTrainer || undefined
-          );
-          setAvailableSlots(slots);
-        } catch (error) {
-          console.error('Error loading time slots:', error);
-          Alert.alert(
-            'Erro',
-            'Não foi possível carregar os horários disponíveis'
-          );
-        } finally {
-          setSlotLoading(false);
-        }
-      } else {
-        setAvailableSlots([]);
-      }
-    };
-
-    loadTimeSlots();
-  }, [selectedDate, selectedTrainer]);
-
-  const handleSchedule = async () => {
-    if (!selectedDate || !selectedTime || !selectedTrainer) {
-      Alert.alert(
-        'Erro',
-        'Por favor, selecione uma data, horário e treinador.'
-      );
+    setSelectedTime(null);
+    setAvailableSlots([]);
+    if (!selectedTrainer || !selectedDate || !gym || !showNewSchedule) {
+      setSlotLoading(false);
       return;
     }
+    const controller = new AbortController();
+    setSlotLoading(true);
+    loadSlots(gym, selectedTrainer, selectedDate, controller.signal)
+      .then((slots) => {
+        if (!controller.signal.aborted) setAvailableSlots(slots);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setError('Falha ao consultar os horários.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setSlotLoading(false);
+      });
+    return () => controller.abort();
+  }, [selectedDate, selectedTrainer, gym, showNewSchedule, revision]);
 
+  function reset() {
+    setSelectedDate(null);
+    setSelectedTime(null);
+    setSelectedTrainer(null);
+    setShowNewSchedule(false);
+    setScheduleToReschedule(null);
+  }
+  async function handleSchedule() {
+    const slot = availableSlots.find((t) => t.inicio === selectedTime);
+    if (!slot || !gym || !selectedTrainer || saving) return;
+    setSaving(true);
     try {
-      setLoading(true);
-      await ScheduleService.createSchedule(
-        user,
-        selectedDate,
-        selectedTime,
-        selectedTrainer
-      );
-      Alert.alert('Sucesso', 'Avaliação agendada com sucesso!');
-      setShowNewSchedule(false);
-
-      // Refresh schedules
-      const updatedSchedules = await ScheduleService.getUserSchedules(user);
-      setSchedules(updatedSchedules);
-    } catch (err: any) {
-      console.error('Error scheduling:', err);
+      await book(gym, selectedTrainer, slot, scheduleToReschedule);
+      reset();
+      await loadData();
       Alert.alert(
-        'Erro',
-        err.message ||
-          'Falha ao agendar avaliação. Verifique se o horário ainda está disponível.'
+        'Sucesso',
+        scheduleToReschedule ? 'Avaliação reagendada.' : 'Avaliação agendada.',
       );
+    } catch (e) {
+      Alert.alert(
+        'Agendamento',
+        e instanceof Error
+          ? e.message
+          : 'Não foi possível confirmar o horário.',
+      );
+      await loadData();
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
-  };
-
-  const handleCancel = async (scheduleId: string) => {
-    Alert.alert(
-      'Cancelar Avaliação',
-      'Tem certeza que deseja cancelar esta avaliação?',
-      [
-        { text: 'Não', style: 'cancel' },
-        {
-          text: 'Sim, Cancelar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              setLoading(true);
-              await ScheduleService.cancelSchedule(user, scheduleId);
-
-              // Refresh schedules
-              const updatedSchedules = await ScheduleService.getUserSchedules(
-                user
-              );
-              setSchedules(updatedSchedules);
-
-              Alert.alert('Sucesso', 'Avaliação cancelada com sucesso');
-            } catch (err: any) {
-              console.error('Error cancelling:', err);
-              Alert.alert('Erro', err.message || 'Falha ao cancelar avaliação');
-            } finally {
-              setLoading(false);
-            }
-          },
+  }
+  function handleCancel(id: string) {
+    if (!gym || saving) return;
+    Alert.alert('Cancelar avaliação', 'Deseja liberar este horário?', [
+      { text: 'Voltar', style: 'cancel' },
+      {
+        text: 'Cancelar avaliação',
+        style: 'destructive',
+        onPress: async () => {
+          setSaving(true);
+          try {
+            await cancel(gym, id);
+            await loadData();
+          } catch {
+            Alert.alert(
+              'Falha ao cancelar',
+              'Atualize a agenda e tente de novo.',
+            );
+          } finally {
+            setSaving(false);
+          }
         },
-      ]
-    );
-  };
-
-  const handleReschedule = async () => {
-    if (!selectedDate || !selectedTime || !scheduleToReschedule) {
-      Alert.alert('Erro', 'Por favor, selecione uma nova data e horário');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      await ScheduleService.rescheduleAppointment(
-        user,
-        scheduleToReschedule.id,
-        selectedDate,
-        selectedTime
-      );
-
-      // Refresh schedules
-      const updatedSchedules = await ScheduleService.getUserSchedules(user);
-      setSchedules(updatedSchedules);
-
-      Alert.alert('Sucesso', 'Avaliação reagendada com sucesso!');
-      setShowNewSchedule(false);
-      setScheduleToReschedule(null);
-    } catch (err: any) {
-      console.error('Error rescheduling:', err);
-      Alert.alert('Erro', err.message || 'Falha ao reagendar avaliação');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('pt-BR', {
-      weekday: 'short',
-      day: '2-digit',
-      month: 'short',
-    });
-  };
-
-  // Cálculo de agendamentos ativos
+      },
+    ]);
+  }
   const activeSchedulesCount = schedules.filter(
-    (s) => s.status === 'booked' && new Date(s.date) >= new Date()
+    (s) => s.status === 'booked',
   ).length;
-  // Pega o máximo permitido do profile (default 0 se não vier)
-  const maxBookings = localMaxBookings ?? profile?.maxBookings ?? 0;
-  const canBook = activeSchedulesCount < maxBookings;
+  const canBook =
+    !!student &&
+    (maxBookings === 0 ||
+      activeSchedulesCount < maxBookings ||
+      !!scheduleToReschedule) &&
+    !saving;
 
   if (loading) {
     return (
@@ -396,7 +281,7 @@ export default function ScheduleScreen() {
             styles.retryButton,
             { backgroundColor: paperTheme.colors.primary },
           ]}
-          onPress={() => setError(null)}
+          onPress={loadData}
         >
           <Text
             style={[
@@ -455,19 +340,22 @@ export default function ScheduleScreen() {
               Nova Avaliação
             </Text>
           </TouchableOpacity>
-          {canBook && (
+          {canBook && maxBookings > 0 && (
             <Text style={{ color: paperTheme.colors.primary, marginTop: 8 }}>
-              Você ainda pode agendar {maxBookings - activeSchedulesCount} avaliação(ões).
+              Você ainda pode agendar {maxBookings - activeSchedulesCount}{' '}
+              avaliação(ões).
             </Text>
           )}
-          {!canBook && (
+          {!canBook && !saving && (
             <Text style={{ color: paperTheme.colors.error, marginTop: 8 }}>
-              Você atingiu o limite de avaliações agendadas ({maxBookings}). Cancele uma para agendar outra.
+              {student
+                ? 'Limite de avaliações atingido. Cancele uma para agendar outra.'
+                : 'Selecione um espaço em que você seja aluno.'}
             </Text>
           )}
         </View>
 
-        <ScrollView 
+        <ScrollView
           style={styles.content}
           refreshControl={
             <RefreshControl
@@ -547,7 +435,7 @@ export default function ScheduleScreen() {
                       schedules.filter(
                         (s) =>
                           s.status === 'booked' &&
-                          new Date(s.date) >= new Date()
+                          new Date(s.date) >= new Date(),
                       ).length
                     }
                   </Text>
@@ -584,12 +472,13 @@ export default function ScheduleScreen() {
                 }}
               >
                 {schedules.filter(
-                  (s) => s.status === 'booked' && new Date(s.date) >= new Date()
+                  (s) =>
+                    s.status === 'booked' && new Date(s.date) >= new Date(),
                 ).length > 0 ? (
                   schedules
                     .filter(
                       (s) =>
-                        s.status === 'booked' && new Date(s.date) >= new Date()
+                        s.status === 'booked' && new Date(s.date) >= new Date(),
                     )
                     .map((schedule) => (
                       <ScheduleCard
@@ -602,6 +491,7 @@ export default function ScheduleScreen() {
                           setSelectedTime(null);
                           setShowNewSchedule(true);
                           setScheduleToReschedule(schedule);
+                          setSelectedTrainer(schedule.trainerId);
                         }}
                       />
                     ))
@@ -612,14 +502,14 @@ export default function ScheduleScreen() {
                     </Text>
 
                     {canBook && (
-                    <TouchableOpacity
-                      style={styles.emptyActionButton}
-                      onPress={() => setShowNewSchedule(true)}
-                    >
-                      <Text style={styles.emptyActionButtonText}>
-                        Agendar Avaliação
-                      </Text>
-                    </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.emptyActionButton}
+                        onPress={() => setShowNewSchedule(true)}
+                      >
+                        <Text style={styles.emptyActionButtonText}>
+                          Agendar Avaliação
+                        </Text>
+                      </TouchableOpacity>
                     )}
                   </View>
                 )}
@@ -629,7 +519,7 @@ export default function ScheduleScreen() {
               {schedules.filter(
                 (s) =>
                   (s.status === 'booked' || s.status === 'completed') &&
-                  new Date(s.date) < new Date()
+                  new Date(s.date) < new Date(),
               ).length > 0 && (
                 <>
                   <TouchableOpacity
@@ -643,7 +533,7 @@ export default function ScheduleScreen() {
                   >
                     <CalendarCheck size={20} color="#8A2BE2" />
                     <Text style={[styles.sectionTitle, { color: '#8A2BE2' }]}>
-                      Avaliações Realizadas
+                      Avaliações Encerradas
                     </Text>
                     <View
                       style={[
@@ -657,7 +547,7 @@ export default function ScheduleScreen() {
                             (s) =>
                               (s.status === 'booked' ||
                                 s.status === 'completed') &&
-                              new Date(s.date) < new Date()
+                              new Date(s.date) < new Date(),
                           ).length
                         }
                       </Text>
@@ -696,14 +586,14 @@ export default function ScheduleScreen() {
                     {schedules.filter(
                       (s) =>
                         (s.status === 'booked' || s.status === 'completed') &&
-                        new Date(s.date) < new Date()
+                        new Date(s.date) < new Date(),
                     ).length > 0 ? (
                       schedules
                         .filter(
                           (s) =>
                             (s.status === 'booked' ||
                               s.status === 'completed') &&
-                            new Date(s.date) < new Date()
+                            new Date(s.date) < new Date(),
                         )
                         .map((schedule) => (
                           <ScheduleCard
@@ -834,8 +724,7 @@ export default function ScheduleScreen() {
       >
         <TouchableOpacity
           onPress={() => {
-            setShowNewSchedule(false);
-            setScheduleToReschedule(null);
+            reset();
           }}
           style={styles.backButton}
         >
@@ -844,13 +733,12 @@ export default function ScheduleScreen() {
         <Text
           style={[styles.bookingTitle, { color: paperTheme.colors.onSurface }]}
         >
-
-          {scheduleToReschedule ?  'Reagendar Avaliação' : 'Agendar Avaliação'}
+          {scheduleToReschedule ? 'Reagendar Avaliação' : 'Agendar Avaliação'}
         </Text>
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView 
+      <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -911,7 +799,7 @@ export default function ScheduleScreen() {
               Selecionar Data
             </Text>
           </View>
-          {dateLoading ? (
+          {refreshing ? (
             <ActivityIndicator
               size="small"
               color={paperTheme.colors.primary}
@@ -1023,6 +911,7 @@ export default function ScheduleScreen() {
                     selectedTrainer === trainer.id &&
                       styles.selectedTrainerCard,
                   ]}
+                  disabled={!!scheduleToReschedule}
                   onPress={() => setSelectedTrainer(trainer.id)}
                 >
                   <View style={styles.trainerImageContainer}>
@@ -1092,9 +981,9 @@ export default function ScheduleScreen() {
             </View>
           ) : (
             <View style={styles.timeGrid}>
-              {availableSlots.map((time) => (
+              {availableSlots.map(({ inicio: time }) => (
                 <TouchableOpacity
-                  key={time}
+                  key={hour(time, timeZone)}
                   style={[
                     styles.timeCard,
                     {
@@ -1144,7 +1033,9 @@ export default function ScheduleScreen() {
 
               <View style={styles.summaryRow}>
                 <Clock size={16} color="rgba(255,20,147,0.7)" />
-                <Text style={styles.summaryText}>{selectedTime}</Text>
+                <Text style={styles.summaryText}>
+                  {hour(selectedTime, timeZone)}
+                </Text>
               </View>
 
               <View style={styles.summaryRow}>
@@ -1179,19 +1070,32 @@ export default function ScheduleScreen() {
           <TouchableOpacity
             style={[
               styles.scheduleButton,
-              (!selectedDate || !selectedTime || !selectedTrainer || !canBook) &&
+              (!selectedDate ||
+                !selectedTime ||
+                !selectedTrainer ||
+                !canBook) &&
                 styles.disabledButton,
             ]}
-            onPress={scheduleToReschedule ? handleReschedule : handleSchedule}
-            disabled={!selectedDate || !selectedTime || !selectedTrainer || !canBook}
+            onPress={handleSchedule}
+            disabled={
+              !selectedDate || !selectedTime || !selectedTrainer || !canBook
+            }
           >
             <CalendarCheck size={20} color="#fff" />
             <Text style={styles.scheduleButtonText}>Confirmar</Text>
           </TouchableOpacity>
         </View>
-        {!canBook && (
-          <Text style={{ color: paperTheme.colors.error, margin: 16, textAlign: 'center' }}>
-            Você atingiu o limite de avaliações agendadas ({maxBookings}). Cancele uma para agendar outra.
+        {!canBook && !saving && (
+          <Text
+            style={{
+              color: paperTheme.colors.error,
+              margin: 16,
+              textAlign: 'center',
+            }}
+          >
+            {student
+              ? 'Limite de avaliações atingido. Cancele uma para agendar outra.'
+              : 'Selecione um espaço em que você seja aluno.'}
           </Text>
         )}
       </ScrollView>
@@ -1246,6 +1150,7 @@ function ScheduleCard({
             ]}
           >
             {new Date(schedule.date).toLocaleDateString('pt-BR', {
+              timeZone: schedule.timeZone,
               weekday: 'long',
               day: '2-digit',
               month: 'long',
@@ -1254,7 +1159,7 @@ function ScheduleCard({
           <Text
             style={[styles.scheduleTime, { color: paperTheme.colors.primary }]}
           >
-            {schedule.time}
+            {schedule.time} · {schedule.location}
           </Text>
         </View>
 
@@ -1289,7 +1194,7 @@ function ScheduleCard({
                 { color: paperTheme.colors.onSecondaryContainer },
               ]}
             >
-              Realizada
+              Encerrada
             </Text>
           </View>
         )}

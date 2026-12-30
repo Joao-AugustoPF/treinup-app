@@ -3,20 +3,19 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
-import { AuthProvider } from '@/src/context/AuthContext';
+import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { GymProvider } from '@/src/context/GymContext';
 import { LocalizationProvider } from '@/src/context/LocalizationContext';
 import { NotificationsProvider } from '@/src/context/NotificationContext';
 import { PlanProvider } from '@/src/context/PlanContext';
-import { PrivacyProvider } from '@/src/context/PrivacyContext';
 import { ProfileProvider } from '@/src/context/ProfileContext';
-import { TenantProvider } from '@/src/context/TenantContext';
-import { ThemeProvider, useTheme } from '@/src/context/ThemeContext';
+import { TenantProvider, useTenant } from '@/src/context/TenantContext';
+import { useTheme } from '@/src/context/ThemeContext';
 import {
-    DarkTheme,
-    LightTheme,
-    NavigationDarkTheme,
-    NavigationLightTheme,
+  DarkTheme,
+  LightTheme,
+  NavigationDarkTheme,
+  NavigationLightTheme,
 } from '@/src/lib/theme';
 import { Slot } from 'expo-router';
 import { PaperProvider } from 'react-native-paper';
@@ -53,22 +52,26 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <TenantProvider>
-        <PrivacyProvider>
-          <ProfileProvider>
-            <NotificationsProvider>
-              <LocalizationProvider>
-                <ThemeProvider>
-                  <GymProvider>
-                    <PlanProvider>
-                      <ThemedLayout />
-                    </PlanProvider>
-                  </GymProvider>
-                </ThemeProvider>
-              </LocalizationProvider>
-            </NotificationsProvider>
-          </ProfileProvider>
-        </PrivacyProvider>
+        <AcademyLayout />
       </TenantProvider>
     </AuthProvider>
+  );
+}
+
+function AcademyLayout() {
+  const { activeTenantId } = useTenant();
+  const { user } = useAuth();
+  return (
+    <ProfileProvider key={(user?.id ?? '') + '-' + (activeTenantId ?? '')}>
+      <NotificationsProvider>
+        <LocalizationProvider>
+          <GymProvider>
+            <PlanProvider>
+              <ThemedLayout />
+            </PlanProvider>
+          </GymProvider>
+        </LocalizationProvider>
+      </NotificationsProvider>
+    </ProfileProvider>
   );
 }

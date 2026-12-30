@@ -1,7 +1,6 @@
-import { useAuth } from '@/src/context/AuthContext';
 import { useNotifications } from '@/src/context/NotificationContext';
 import { useTheme } from '@/src/context/ThemeContext';
-import { ProfileService } from '@/src/services/profile';
+import { useProfile } from '@/src/context/ProfileContext';
 import { useAudioPlayer } from 'expo-audio';
 import { useRouter } from 'expo-router';
 import { Bell } from 'lucide-react-native';
@@ -16,15 +15,15 @@ import {
 } from 'react-native';
 
 export default function NotificationsButton() {
-  const { unreadCount, notifications } = useNotifications();
-  const { isDark, paperTheme } = useTheme();
-  const { user } = useAuth();
+  const { unreadCount, notifications, loading } = useNotifications();
+  const { paperTheme } = useTheme();
   const router = useRouter();
   const [expanded, setExpanded] = useState(false);
-  const [showIcon, setShowIcon] = useState(true);
-  const positionAnim = useRef(new Animated.Value(-28)).current;
+  const { profile } = useProfile();
+  const showIcon = profile?.preferences.showNotificationIcon ?? true;
+  const positionAnim = useRef(new Animated.Value(-8)).current;
   const shakeAnim = useRef(new Animated.Value(0)).current;
-  const prevNotificationsLength = useRef(notifications.length);
+  const previous = useRef<string | null>(null);
 
   // Initialize audio player with notification sound
   const player = useAudioPlayer(require('@/assets/sounds/notification.mp3'));
@@ -35,26 +34,19 @@ export default function NotificationsButton() {
   const badgeBg = paperTheme.colors.error;
   const textColor = paperTheme.colors.onPrimary;
 
+  const latest = notifications[0]?.id;
   useEffect(() => {
-    // Play animation and sound when notifications array changes or unreadCount changes
-    if (notifications.length > prevNotificationsLength.current) {
-      playNotificationEffect();
-    }
-    prevNotificationsLength.current = notifications.length;
-  }, [notifications, unreadCount]);
-
-  const playSound = async () => {
-    try {
-      // Reset position to start and play
-      await player.seekTo(0);
-      await player.play();
-    } catch (error) {
-      console.error('Error playing sound:', error);
-    }
-  };
-
-  const playNotificationEffect = async () => {
-    // Shake animation - using native driver for transform
+    if (loading) return;
+    const last = previous.current;
+    previous.current = latest ?? '';
+    if (
+      last === null ||
+      !profile?.preferences.notifications ||
+      !latest ||
+      !unreadCount ||
+      Number(latest) <= Number(last)
+    )
+      return;
     Animated.sequence([
       Animated.timing(shakeAnim, {
         toValue: 10,
@@ -78,33 +70,31 @@ export default function NotificationsButton() {
       }),
     ]).start();
 
-    // Play sound
-    await playSound();
-  };
-
-  useEffect(() => {
-    // Load user preference for showing notification icon
-    const loadPreference = async () => {
-      try {
-        const profile = await ProfileService.getUserProfile(user);
-        const shouldShow = profile.preferences.showNotificationIcon ?? true;
-        setShowIcon(shouldShow);
-      } catch (error) {
-        console.error('Failed to load notification preferences:', error);
-      }
-    };
-
-    if (user) {
-      loadPreference();
+    if (Platform.OS !== 'web') {
+      player
+        .seekTo(0)
+        .then(() => player.play())
+        .catch(() => {
+          // A vibração visual ainda indica a chegada do aviso se o áudio estiver indisponível.
+          if (__DEV__)
+            console.warn('Não foi possível reproduzir o som do aviso.');
+        });
     }
-  }, [user]);
+  }, [
+    latest,
+    loading,
+    unreadCount,
+    player,
+    shakeAnim,
+    profile?.preferences.notifications,
+  ]);
 
   const toggleExpand = () => {
     if (expanded) {
       router.push('/notifications');
       setTimeout(() => {
         Animated.timing(positionAnim, {
-          toValue: -28,
+          toValue: -8,
           duration: 300,
           useNativeDriver: false,
         }).start(() => setExpanded(false));
@@ -139,6 +129,8 @@ export default function NotificationsButton() {
       >
         <TouchableOpacity
           style={[styles.button, { backgroundColor: buttonBg, shadowColor }]}
+          accessibilityRole="button"
+          accessibilityLabel="Notificações"
           onPress={toggleExpand}
         >
           <Bell size={24} color={textColor} />

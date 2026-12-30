@@ -1,9 +1,16 @@
-import { useAuth } from '@/src/context/AuthContext';
+import { useTenant } from '@/src/context/TenantContext';
+import { useFocusEffect } from 'expo-router';
+import { Avatar, Button } from 'react-native-paper';
 import { useGym } from '@/src/context/GymContext';
 import { useProfile } from '@/src/context/ProfileContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
-  CommunityService,
+  communityPosts,
+  featuredTrainers,
+  deletePost,
+  savePost,
+  likePost,
+  follow,
   type Post,
   type Trainer,
 } from '@/src/services/community';
@@ -15,7 +22,7 @@ import {
   Image as ImageIcon,
   MoreVertical,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useRef, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,9 +44,9 @@ import {
 } from 'react-native';
 
 export default function CommunityScreen() {
-  const { user } = useAuth();
   const { currentGym } = useGym();
   const { profile } = useProfile();
+  const myTrainerId = useTenant().membership?.treinadorId;
   const { paperTheme } = useTheme();
   const [trainers, setTrainers] = useState<Trainer[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -54,7 +61,6 @@ export default function CommunityScreen() {
     size: number;
   } | null>(null);
   const [isPosting, setIsPosting] = useState(false);
-  const [isInputFocused, setIsInputFocused] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [editContent, setEditContent] = useState('');
   const [editImage, setEditImage] = useState<{
@@ -65,70 +71,93 @@ export default function CommunityScreen() {
   } | null>(null);
   const [notifyUsers, setNotifyUsers] = useState(false);
 
-  useEffect(() => {
-    if (currentGym) {
-      loadCommunityData();
-    }
-  }, [user, currentGym]);
-
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await loadCommunityData();
-    } catch (err) {
-      console.error('Error refreshing data:', err);
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
-
-  const loadCommunityData = async () => {
-    if (!currentGym) {
-      setError('Por favor, selecione uma academia nas configurações do perfil');
-      return;
-    }
-
-    try {
-      setLoading(true);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
+  const [more, setMore] = useState(false);
+  const busy = useRef(new Set<string>());
+  const loadingFeed = useRef<AbortController | null>(null);
+  const gym = currentGym?.id;
+  const loadCommunityData = useCallback(
+    async (index = 0) => {
+      if (!gym) return;
+      loadingFeed.current?.abort();
+      const controller = new AbortController();
+      loadingFeed.current = controller;
       setError(null);
-      const [trainersData, postsData] = await Promise.all([
-        CommunityService.getFeaturedTrainers(user, currentGym.tenantId),
-        CommunityService.getCommunityPosts(user, currentGym.id),
-      ]);
-      setTrainers(trainersData);
-      setPosts(postsData);
-    } catch (err) {
-      setError('Falha ao carregar dados da comunidade');
-      console.error('Error loading community data:', err);
-    } finally {
-      setLoading(false);
-    }
+      if (index > 0) setMore(true);
+      try {
+        const [people, feed] = await Promise.all([
+          index === 0 ? featuredTrainers(gym, controller.signal) : null,
+          communityPosts(gym, index, controller.signal),
+        ]);
+        if (controller.signal.aborted) return;
+        if (people)
+          setTrainers(people.filter((t) => Number(t.id) !== myTrainerId));
+        setPosts((old) =>
+          index === 0
+            ? feed.items
+            : [
+                ...old,
+                ...feed.items.filter(
+                  (p) => !old.some((prev) => prev.id === p.id),
+                ),
+              ],
+        );
+        setTotal(feed.total);
+        setPage(index);
+      } catch {
+        if (!controller.signal.aborted)
+          setError('Falha ao carregar a comunidade.');
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
+          setMore(false);
+        }
+      }
+    },
+    [gym, myTrainerId],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      void loadCommunityData();
+      return () => loadingFeed.current?.abort();
+    }, [loadCommunityData]),
+  );
+  const onRefresh = () => {
+    setRefreshing(true);
+    void loadCommunityData();
   };
 
-  const handleLike = async (postId: string) => {
-    if (!currentGym) {
-      Alert.alert(
-        'Erro',
-        'Por favor, selecione uma academia nas configurações do perfil'
-      );
-      return;
-    }
-
+  async function handleLike(item: Post) {
+    if (!gym || busy.current.has(item.id)) return;
+    busy.current.add(item.id);
     try {
-      const updatedPost = await CommunityService.likePost(
-        user,
-        postId,
-        currentGym.id
-      );
-      setPosts((currentPosts) =>
-        currentPosts.map((post) =>
-          post.id === updatedPost.id ? updatedPost : post
-        )
-      );
-    } catch (err) {
-      Alert.alert('Erro', 'Falha ao curtir a publicação');
+      const next = await likePost(gym, item);
+      setPosts((old) => old.map((p) => (p.id === next.id ? next : p)));
+    } catch {
+      Alert.alert('Erro', 'Não foi possível registrar sua reação.');
+    } finally {
+      busy.current.delete(item.id);
     }
-  };
+  }
+  async function handleFollow(item: Trainer) {
+    const key = 'follow-' + item.id;
+    if (!gym || busy.current.has(key)) return;
+    busy.current.add(key);
+    try {
+      await follow(gym, item);
+      setTrainers((old) =>
+        old.map((t) =>
+          t.id === item.id ? { ...item, following: !item.following } : t,
+        ),
+      );
+    } catch {
+      Alert.alert('Erro', 'Não foi possível alterar o acompanhamento.');
+    } finally {
+      busy.current.delete(key);
+    }
+  }
 
   const handleSelectImage = async () => {
     try {
@@ -146,7 +175,7 @@ export default function CommunityScreen() {
         if (asset.fileSize && asset.fileSize > 10 * 1024 * 1024) {
           Alert.alert(
             'Erro',
-            'A imagem selecionada é muito grande. Por favor, escolha uma imagem menor que 10MB.'
+            'A imagem selecionada é muito grande. Por favor, escolha uma imagem menor que 10MB.',
           );
           return;
         }
@@ -159,8 +188,7 @@ export default function CommunityScreen() {
           size: asset.fileSize || 0,
         });
       }
-    } catch (err) {
-      console.error('Error selecting image:', err);
+    } catch {
       Alert.alert('Erro', 'Falha ao selecionar imagem');
     }
   };
@@ -169,7 +197,7 @@ export default function CommunityScreen() {
     if (!currentGym) {
       Alert.alert(
         'Erro',
-        'Por favor, selecione uma academia nas configurações do perfil'
+        'Selecione uma academia ou um personal no perfil.',
       );
       return;
     }
@@ -182,25 +210,23 @@ export default function CommunityScreen() {
     try {
       setIsPosting(true);
 
-      // Upload image if there is one
-      let imageUrl: string | undefined;
-      if (selectedImage) {
-        imageUrl = await CommunityService.uploadPostImage(selectedImage);
-      }
-
-      const post = await CommunityService.createPost(
-        user,
-        newPostContent.trim(),
+      const post = await savePost(
         currentGym.id,
-        imageUrl,
-        notifyUsers
+        newPostContent,
+        selectedImage?.uri,
+        undefined,
+        notifyUsers,
       );
       setPosts((currentPosts) => [post, ...currentPosts]);
+      setTotal((current) => current + 1);
       setNewPostContent('');
       setSelectedImage(null);
       setNotifyUsers(false);
-    } catch (err: any) {
-      Alert.alert('Erro', err.message || 'Falha ao criar publicação');
+    } catch (err) {
+      Alert.alert(
+        'Erro',
+        err instanceof Error ? err.message : 'Falha ao criar publicação',
+      );
     } finally {
       setIsPosting(false);
     }
@@ -208,27 +234,9 @@ export default function CommunityScreen() {
 
   const canCreatePost = useMemo(
     () => profile?.role === 'OWNER' || profile?.role === 'TRAINER',
-    [profile?.role]
+    [profile?.role],
   );
 
-  // Memoize the post input component
-  const PostInput = useMemo(
-    () => (
-      <TextInput
-        style={[styles.postInput, { color: paperTheme.colors.onSurface }]}
-        placeholder="Compartilhe algo com a comunidade..."
-        placeholderTextColor={paperTheme.colors.onSurfaceVariant}
-        multiline
-        value={newPostContent}
-        onChangeText={setNewPostContent}
-        onFocus={() => setIsInputFocused(true)}
-        onBlur={() => setIsInputFocused(false)}
-      />
-    ),
-    [newPostContent]
-  );
-
-  // Memoize the selected image component
   const SelectedImage = useMemo(() => {
     if (!selectedImage) return null;
     return (
@@ -248,76 +256,10 @@ export default function CommunityScreen() {
   }, [selectedImage]);
 
   // Memoize the post actions component
-  const PostActions = useMemo(
-    () => (
-      <View style={styles.createPostActions}>
-        <View style={styles.postActionsTop}>
-          <TouchableOpacity
-            style={styles.actionButton}
-            onPress={handleSelectImage}
-          >
-            <ImageIcon size={24} color={paperTheme.colors.onSurfaceVariant} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[
-              styles.postButton,
-              { backgroundColor: paperTheme.colors.primary },
-              !newPostContent.trim() &&
-                !selectedImage &&
-                styles.postButtonDisabled,
-            ]}
-            onPress={handleCreatePost}
-            disabled={isPosting || (!newPostContent.trim() && !selectedImage)}
-          >
-            {isPosting ? (
-              <ActivityIndicator
-                size="small"
-                color={paperTheme.colors.onPrimary}
-              />
-            ) : (
-              <Text
-                style={[
-                  styles.postButtonText,
-                  { color: paperTheme.colors.onPrimary },
-                ]}
-              >
-                Publicar
-              </Text>
-            )}
-          </TouchableOpacity>
-        </View>
-        <View
-          style={[
-            styles.notifyToggle,
-            { borderTopColor: paperTheme.colors.surfaceVariant },
-          ]}
-        >
-          <Text
-            style={[
-              styles.notifyText,
-              { color: paperTheme.colors.onSurfaceVariant },
-            ]}
-          >
-            Notificar usuários
-          </Text>
-          <Switch
-            value={notifyUsers}
-            onValueChange={setNotifyUsers}
-            trackColor={{
-              false: paperTheme.colors.surfaceVariant,
-              true: paperTheme.colors.primary,
-            }}
-            thumbColor={paperTheme.colors.onPrimary}
-          />
-        </View>
-      </View>
-    ),
-    [newPostContent, selectedImage, isPosting, notifyUsers]
-  );
-
   const handleEditPost = async (post: Post) => {
     setEditingPost(post);
     setEditContent(post.content);
+    setEditImage(null);
     if (post.mediaUrl) {
       setEditImage({
         uri: post.mediaUrl,
@@ -342,46 +284,49 @@ export default function CommunityScreen() {
           style: 'destructive',
           onPress: async () => {
             try {
-              await CommunityService.deletePost(user, postId);
+              if (!gym) return;
+              await deletePost(gym, postId);
+              setTotal((current) => current - 1);
               setPosts((currentPosts) =>
-                currentPosts.filter((post) => post.id !== postId)
+                currentPosts.filter((post) => post.id !== postId),
               );
-            } catch (err: any) {
-              Alert.alert('Erro', err.message || 'Falha ao excluir publicação');
+            } catch (err) {
+              Alert.alert(
+                'Erro',
+                err instanceof Error
+                  ? err.message
+                  : 'Falha ao excluir publicação',
+              );
             }
           },
         },
-      ]
+      ],
     );
   };
 
   const handleSaveEdit = async () => {
-    if (!editingPost) return;
-
+    if (!gym || !editingPost || (!editContent.trim() && !editImage)) return;
     try {
-      let imageUrl: string | undefined;
-      if (editImage && editImage.uri !== editingPost.mediaUrl) {
-        imageUrl = await CommunityService.uploadPostImage(editImage);
-      }
-
-      const updatedPost = await CommunityService.editPost(
-        user,
-        editingPost.id,
+      const updatedPost = await savePost(
+        gym,
         editContent,
-        imageUrl
+        editImage?.uri,
+        editingPost,
       );
-
       setPosts((currentPosts) =>
         currentPosts.map((post) =>
-          post.id === updatedPost.id ? updatedPost : post
-        )
+          post.id === updatedPost.id ? updatedPost : post,
+        ),
       );
 
       setEditingPost(null);
       setEditContent('');
       setEditImage(null);
-    } catch (err: any) {
-      Alert.alert('Erro', err.message || 'Falha ao editar publicação');
+    } catch (err) {
+      Alert.alert(
+        'Erro',
+        err instanceof Error ? err.message : 'Falha ao editar publicação',
+      );
     }
   };
 
@@ -400,7 +345,7 @@ export default function CommunityScreen() {
         if (asset.fileSize && asset.fileSize > 10 * 1024 * 1024) {
           Alert.alert(
             'Erro',
-            'A imagem selecionada é muito grande. Por favor, escolha uma imagem menor que 10MB.'
+            'A imagem selecionada é muito grande. Por favor, escolha uma imagem menor que 10MB.',
           );
           return;
         }
@@ -412,8 +357,7 @@ export default function CommunityScreen() {
           size: asset.fileSize || 0,
         });
       }
-    } catch (err) {
-      console.error('Error selecting image:', err);
+    } catch {
       Alert.alert('Erro', 'Falha ao selecionar imagem');
     }
   };
@@ -455,13 +399,12 @@ export default function CommunityScreen() {
   };
 
   const renderPostCard = (post: Post) => {
-    const canEdit = post.authorId === profile?.id || profile?.role === 'OWNER';
-    const canDelete = canEdit;
+    const canEdit = post.authorId === profile?.id;
+    const canDelete = canEdit || profile?.role === 'OWNER';
     const isEditable =
       canEdit &&
       new Date().getTime() - new Date(post.createdAt).getTime() <=
         5 * 60 * 1000;
-
 
     return (
       <View
@@ -472,10 +415,17 @@ export default function CommunityScreen() {
         ]}
       >
         <View style={styles.postHeader}>
-          <Image
-            source={{ uri: post.author.image }}
-            style={styles.userAvatar}
-          />
+          {post.author.image ? (
+            <Image
+              source={{ uri: post.author.image }}
+              style={styles.userAvatar}
+            />
+          ) : (
+            <Avatar.Text
+              size={42}
+              label={post.author.name.slice(0, 1).toUpperCase()}
+            />
+          )}
           <View style={styles.userInfo}>
             <Text
               style={[styles.userName, { color: paperTheme.colors.onSurface }]}
@@ -550,7 +500,7 @@ export default function CommunityScreen() {
           </View>
           <TouchableOpacity
             style={styles.actionButton}
-            onPress={() => handleLike(post.id)}
+            onPress={() => handleLike(post)}
           >
             <Heart
               size={20}
@@ -610,7 +560,7 @@ export default function CommunityScreen() {
             styles.retryButton,
             { backgroundColor: paperTheme.colors.primary },
           ]}
-          onPress={loadCommunityData}
+          onPress={() => loadCommunityData()}
         >
           <Text
             style={[
@@ -681,8 +631,6 @@ export default function CommunityScreen() {
                 multiline
                 value={newPostContent}
                 onChangeText={setNewPostContent}
-                onFocus={() => setIsInputFocused(true)}
-                onBlur={() => setIsInputFocused(false)}
               />
               {SelectedImage}
               <View style={styles.createPostActions}>
@@ -754,55 +702,68 @@ export default function CommunityScreen() {
             </View>
           )}
 
-          {/* Featured Trainers */}
-          <View style={styles.section}>
-            <Text
-              style={[
-                styles.sectionTitle,
-                { color: paperTheme.colors.onSurface },
-              ]}
-            >
-              Treinadores em Destaque
-            </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.trainersScroll}
-            >
-              {trainers.map((trainer) => (
-                <View
-                  key={trainer.id}
-                  style={[
-                    styles.trainerCard,
-                    { backgroundColor: paperTheme.colors.surface },
-                  ]}
-                >
-                  <Image
-                    source={{ uri: trainer.image }}
-                    style={styles.trainerImage}
-                  />
-                  <Text
+          {trainers.length > 0 && (
+            <View style={styles.section}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  { color: paperTheme.colors.onSurface },
+                ]}
+              >
+                Treinadores em Destaque
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.trainersScroll}
+              >
+                {trainers.map((trainer) => (
+                  <View
+                    key={trainer.id}
                     style={[
-                      styles.trainerName,
-                      { color: paperTheme.colors.onSurface },
+                      styles.trainerCard,
+                      { backgroundColor: paperTheme.colors.surface },
                     ]}
                   >
-                    {trainer.name}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.trainerSpecialty,
-                      { color: paperTheme.colors.onSurfaceVariant },
-                    ]}
-                  >
-                    Personal Trainer
-                  </Text>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-
-          {/* Community Posts */}
+                    {trainer.image ? (
+                      <Image
+                        source={{ uri: trainer.image }}
+                        style={styles.trainerImage}
+                      />
+                    ) : (
+                      <Avatar.Text
+                        size={60}
+                        label={trainer.name.slice(0, 1).toUpperCase()}
+                      />
+                    )}
+                    <Text
+                      style={[
+                        styles.trainerName,
+                        { color: paperTheme.colors.onSurface },
+                      ]}
+                    >
+                      {trainer.name}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.trainerSpecialty,
+                        { color: paperTheme.colors.onSurfaceVariant },
+                      ]}
+                    >
+                      Treinador
+                    </Text>
+                    <Button
+                      mode="text"
+                      onPress={() => handleFollow(trainer)}
+                      compact
+                    >
+                      {trainer.following ? 'Seguindo' : 'Seguir'}
+                    </Button>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          )}
           <View style={styles.section}>
             <Text
               style={[
@@ -812,7 +773,21 @@ export default function CommunityScreen() {
             >
               Feed da Comunidade
             </Text>
+            {posts.length === 0 && (
+              <Text style={{ color: paperTheme.colors.onSurfaceVariant }}>
+                Nenhuma publicação neste espaço.
+              </Text>
+            )}
             {posts.map(renderPostCard)}
+            {posts.length < total && (
+              <Button
+                onPress={() => loadCommunityData(page + 1)}
+                disabled={more}
+                loading={more}
+              >
+                Carregar mais
+              </Button>
+            )}
           </View>
         </View>
       </ScrollView>

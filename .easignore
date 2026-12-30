@@ -43,3 +43,7 @@ yarn-error.*
 *.tsbuildinfo
 
 app-example
+
+# Injetar arquivos de serviço com o ambiente de build
+/google-services.json
+/GoogleService-Info.plist

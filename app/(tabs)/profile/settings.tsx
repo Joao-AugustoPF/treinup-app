@@ -1,8 +1,7 @@
-import { useAuth } from '@/src/context/AuthContext';
+import { useProfile } from '@/src/context/ProfileContext';
 import { useLocalization } from '@/src/context/LocalizationContext';
 import { usePrivacy } from '@/src/context/PrivacyContext';
 import { useTheme } from '@/src/context/ThemeContext';
-import { ProfileService } from '@/src/services/profile';
 import { useRouter } from 'expo-router';
 import * as Updates from 'expo-updates';
 import {
@@ -17,7 +16,7 @@ import {
   Moon,
   RefreshCw,
 } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -26,7 +25,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
 import { Switch } from 'react-native-paper';
 
@@ -65,7 +64,7 @@ type SettingSection = {
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { refreshProfile, profile, updateProfile } = useProfile();
   const { isDark, toggleTheme, paperTheme } = useTheme();
   const { t, language, setLanguage } = useLocalization();
   const {
@@ -75,37 +74,19 @@ export default function SettingsScreen() {
   } = usePrivacy();
   const [loading, setLoading] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
-  const [preferences, setPreferences] = useState({
-    autoUpdate: true,
-  });
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    loadPreferences();
-  }, [user]);
-
   const loadPreferences = async () => {
-    try {
-      setLoading(true);
-      const profile = await ProfileService.getUserProfile(user);
-      setPreferences({
-        autoUpdate: profile.preferences.autoUpdate,
-      });
-    } catch (error) {
-      setError(t('failedToUpdateLanguage'));
-    } finally {
-      setLoading(false);
-    }
+    setError(null);
+    await refreshProfile();
   };
-
-  const handleUpdatePreference = async (key: string, value: boolean) => {
+  const handleNotifications = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      await ProfileService.updatePreferences(user, { [key]: value });
-      setPreferences((prev) => ({ ...prev, [key]: value }));
-      // Alert.alert(t('success'), t('languageUpdated'));
-    } catch (error) {
-      setError(t('failedToUpdateLanguage'));
+      await updateProfile({
+        preferencias: { notifications: !profile?.preferences.notifications },
+      });
+    } catch {
+      setError(t('failedToUpdateSettings'));
     } finally {
       setLoading(false);
     }
@@ -113,14 +94,13 @@ export default function SettingsScreen() {
 
   const handleTogglePrivacy = async (
     key: keyof typeof privacySettings,
-    value: boolean
+    value: boolean,
   ) => {
     try {
       setLoading(true);
       await updatePrivacySetting(key, value);
-      // Alert.alert(t('success'), t('languageUpdated'));
-    } catch (error) {
-      setError(t('failedToUpdateLanguage'));
+    } catch {
+      setError(t('failedToUpdateSettings'));
     } finally {
       setLoading(false);
     }
@@ -138,8 +118,7 @@ export default function SettingsScreen() {
     try {
       setLoading(true);
       await setLanguage(newLanguage);
-      // Alert.alert(t('success'), t('languageUpdated'));
-    } catch (error) {
+    } catch {
       setError(t('failedToUpdateLanguage'));
     } finally {
       setLoading(false);
@@ -179,7 +158,7 @@ export default function SettingsScreen() {
                     onPress: () => Updates.reloadAsync(),
                   },
                 ]);
-              } catch (error) {
+              } catch {
                 Alert.alert(t('error'), t('failedToDownload'));
               }
             },
@@ -188,9 +167,8 @@ export default function SettingsScreen() {
       } else {
         Alert.alert(t('upToDate'), t('usingLatestVersion'));
       }
-    } catch (error) {
+    } catch {
       Alert.alert(t('error'), t('failedToCheck'));
-      console.error('Update check error:', error);
     } finally {
       setCheckingUpdate(false);
     }
@@ -199,10 +177,9 @@ export default function SettingsScreen() {
   const handleToggleTheme = async () => {
     try {
       setLoading(true);
-      await ProfileService.updatePreferences(user, { darkMode: !isDark });
-      toggleTheme();
+      await toggleTheme();
       Alert.alert(t('success'), t('settingsUpdated'));
-    } catch (error) {
+    } catch {
       Alert.alert(t('error'), t('failedToUpdateSettings'));
     } finally {
       setLoading(false);
@@ -212,15 +189,12 @@ export default function SettingsScreen() {
   const handleToggleNotificationIcon = async () => {
     try {
       setLoading(true);
-      await ProfileService.updatePreferences(user, {
-        showNotificationIcon: !privacySettings.showNotificationIcon,
-      });
-      handleTogglePrivacy(
+      await updatePrivacySetting(
         'showNotificationIcon',
-        !privacySettings.showNotificationIcon
+        !privacySettings.showNotificationIcon,
       );
       Alert.alert(t('success'), t('settingsUpdated'));
-    } catch (error) {
+    } catch {
       Alert.alert(t('error'), t('failedToUpdateSettings'));
     } finally {
       setLoading(false);
@@ -255,7 +229,7 @@ export default function SettingsScreen() {
           onToggle: () =>
             handleTogglePrivacy(
               'showEvaluation',
-              !privacySettings.showEvaluation
+              !privacySettings.showEvaluation,
             ),
           type: 'switch',
         },
@@ -300,6 +274,13 @@ export default function SettingsScreen() {
       id: 'general',
       title: t('general'),
       items: [
+        {
+          icon: Bell,
+          label: t('notifications'),
+          value: profile?.preferences.notifications ?? false,
+          onToggle: handleNotifications,
+          type: 'switch',
+        },
         {
           icon: RefreshCw,
           label: t('checkForUpdates'),

@@ -1,13 +1,13 @@
 import { useGym } from '@/src/context/GymContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import {
-  Api,
-  CLASSES_COLLECTION_ID,
-  CLASS_BOOKINGS_COLLECTION_ID,
-  DATABASE_ID,
+  changeBooking,
+  loadClasses,
+  type SessionClass as Class,
 } from '@/src/services/api';
+import { useFocusEffect } from 'expo-router';
 import type { ClassType } from '@/types';
-import { differenceInMinutes, format, parseISO } from 'date-fns';
+import { differenceInMinutes, parseISO } from 'date-fns';
 import {
   CheckCircle2,
   Clock,
@@ -19,11 +19,12 @@ import {
   XCircle,
   Cog as Yoga,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
+  AppState,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -31,37 +32,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Client } from 'react-native-appwrite';
-
-// Define the Class type based on the API
-type Class = {
-  id: string;
-  type: ClassType;
-  name: string;
-  trainerId: {
-    name: string;
-    imageUrl: string;
-    id: string;
-    email: string;
-  };
-  start: string;
-  end: string;
-  duration: string;
-  capacity: number;
-  bookingsCount: number;
-  location: string;
-  imageUrl: string;
-  isCheckedIn?: boolean;
-  status:
-    | 'scheduled'
-    | 'confirmed'
-    | 'in_progress'
-    | 'completed'
-    | 'cancelled'
-    | 'no_show';
-};
-
-const CLASS_ICONS: Record<ClassType, any> = {
+const CLASS_ICONS: Record<ClassType, typeof Dumbbell> = {
+  outro: Dumbbell,
   yoga: Yoga,
   pilates: Heart,
   zumba: Music,
@@ -71,6 +43,7 @@ const CLASS_ICONS: Record<ClassType, any> = {
 
 const CLASS_TYPE_DISPLAY_NAMES: Record<ClassType, string> = {
   yoga: 'Yoga',
+  outro: 'Outra',
   pilates: 'Pilates',
   zumba: 'Zumba',
   funcional: 'Funcional',
@@ -89,194 +62,120 @@ const CLASS_STATUS_DISPLAY: Record<
   no_show: { label: 'Não Compareceu', color: '#F44336' },
 };
 
-const isCheckInAllowed = (status: Class['status']): boolean => {
-  return ['scheduled', 'confirmed'].includes(status);
-};
+function time(date: string, timeZone: string, showDate = false) {
+  return new Intl.DateTimeFormat('pt-BR', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(showDate && { day: '2-digit', month: '2-digit' }),
+  }).format(new Date(date));
+}
 
 export default function ClassesScreen() {
   const { currentGym } = useGym();
-  const { isDark, paperTheme } = useTheme();
+  const { paperTheme } = useTheme();
   const [classes, setClasses] = useState<Class[]>([]);
   const [selectedType, setSelectedType] = useState<ClassType | 'all'>('all');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [classTypes, setClassTypes] = useState<ClassType[]>(['funcional']);
   const [refreshing, setRefreshing] = useState(false);
+  const [changing, setChanging] = useState<number>();
+  const controller = useRef<AbortController | null>(null);
+  const classTypes = Array.from(new Set(classes.map((item) => item.type)));
+  const visible =
+    selectedType === 'all'
+      ? classes
+      : classes.filter((c) => c.type === selectedType);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    try {
-      await Promise.all([fetchClassTypes(), fetchClasses()]);
-    } catch (error) {
-      console.warn('Error refreshing:', error);
-    } finally {
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (currentGym) {
-      fetchClassTypes();
-      fetchClasses();
-
-      // Create Appwrite client instance
-      const client = new Client()
-        .setEndpoint(process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT!)
-        .setProject(process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID!);
-
-      // Subscribe to realtime updates for classes
-      const unsubscribe = client.subscribe(
-        `databases.${DATABASE_ID}.collections.${CLASSES_COLLECTION_ID}.documents`,
-        (response) => {
-          // Handle different types of events
-          if (
-            response.events.includes(
-              'databases.*.collections.*.documents.*.create'
-            )
-          ) {
-            // New class created
-            fetchClasses();
-          } else if (
-            response.events.includes(
-              'databases.*.collections.*.documents.*.update'
-            )
-          ) {
-            // Class updated
-            fetchClasses();
-          } else if (
-            response.events.includes(
-              'databases.*.collections.*.documents.*.delete'
-            )
-          ) {
-            // Class deleted
-            fetchClasses();
-          }
+  const fetchClasses = useCallback(
+    async (silent = false) => {
+      if (!currentGym) return;
+      controller.current?.abort();
+      const cancel = new AbortController();
+      controller.current = cancel;
+      if (!silent) setLoading(true);
+      try {
+        const items = await loadClasses(currentGym, cancel.signal);
+        if (!cancel.signal.aborted) {
+          setClasses(items);
+          setError(null);
         }
-      );
-
-      // Subscribe to realtime updates for class bookings
-      const unsubscribeBookings = client.subscribe(
-        `databases.${DATABASE_ID}.collections.${CLASS_BOOKINGS_COLLECTION_ID}.documents`,
-        (response) => {
-          // Refresh classes when bookings change
-          fetchClasses();
+      } catch (err) {
+        if (!cancel.signal.aborted)
+          setError(
+            err instanceof Error ? err.message : 'Erro ao buscar as aulas.',
+          );
+      } finally {
+        if (!cancel.signal.aborted) {
+          setLoading(false);
+          setRefreshing(false);
         }
-      );
-
-      // Cleanup subscriptions when component unmounts
-      return () => {
-        try {
-          unsubscribe();
-          unsubscribeBookings();
-        } catch (error) {
-          console.warn('Error cleaning up realtime subscriptions:', error);
-        }
-      };
-    }
-  }, [currentGym]);
-
-  const fetchClassTypes = async () => {
-    try {
-      const response = await Api.getClassTypes();
-      if (response.error) {
-        console.warn('Error fetching class types:', response.error);
-      } else {
-        setClassTypes(response.data.types);
       }
-    } catch (err) {
-      console.warn('Error fetching class types:', err);
-    }
+    },
+    [currentGym],
+  );
+
+  const onRefresh = () => {
+    setRefreshing(true);
+    void fetchClasses(true);
   };
 
-  useEffect(() => {
-    if (currentGym) {
-      fetchClasses();
-    }
-  }, [selectedType, currentGym]);
+  useFocusEffect(
+    useCallback(() => {
+      void fetchClasses();
+      const interval = setInterval(() => {
+        if (AppState.currentState === 'active') void fetchClasses(true);
+      }, 30000);
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') void fetchClasses(true);
+      });
+      return () => {
+        clearInterval(interval);
+        sub.remove();
+        controller.current?.abort();
+      };
+    }, [fetchClasses]),
+  );
 
-  const fetchClasses = async () => {
-    if (!currentGym) {
-      setError('Por favor, selecione uma academia nas configurações do perfil');
+  const allowed = (item: Class) =>
+    Boolean(
+      currentGym?.studentId &&
+        changing === undefined &&
+        ['scheduled', 'confirmed'].includes(item.status) &&
+        item.capacity > item.bookingsCount,
+    );
+
+  async function change(item: Class) {
+    if (!currentGym) return;
+    setChanging(item.id);
+    try {
+      await changeBooking(currentGym, item);
+      await fetchClasses(true);
+    } catch (err) {
+      const failure =
+        err instanceof Error
+          ? err.message
+          : 'Confira sua conexão e tente novamente.';
+      if (Platform.OS === 'web') window.alert(failure);
+      else Alert.alert('Reserva', failure);
+      await fetchClasses(true);
+    } finally {
+      setChanging(undefined);
+    }
+  }
+
+  function confirm(item: Class) {
+    const title = item.reservation ? 'Cancelar reserva' : 'Reservar vaga';
+    const message = item.name + ' · ' + time(item.start, item.timezone, true);
+    if (Platform.OS === 'web') {
+      if (window.confirm(title + ' · ' + message)) void change(item);
       return;
     }
-
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await Api.getClasses(
-        selectedType === 'all' ? undefined : selectedType
-      );
-
-      if (response.error) {
-        setError(response.error);
-      } else {
-        setClasses(response.data.classes);
-      }
-    } catch (err) {
-      setError('Falha ao carregar as aulas');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleCheckIn = async (classId: string) => {
-    Alert.alert('Confirmar Check-in', 'Deseja fazer check-in nesta aula?', [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Check-in',
-        onPress: async () => {
-          try {
-            const response = await Api.checkIn(classId);
-            if (response.error) {
-              Alert.alert('Erro', response.error);
-              return;
-            }
-            setClasses((prevClasses) =>
-              prevClasses.map((c) =>
-                c.id === classId ? { ...c, isCheckedIn: true } : c
-              )
-            );
-            Alert.alert('Sucesso', 'Check-in realizado com sucesso!');
-          } catch (error) {
-            Alert.alert(
-              'Erro',
-              'Falha ao fazer check-in. Por favor, tente novamente.'
-            );
-          }
-        },
-      },
+    Alert.alert(title, message, [
+      { text: 'Voltar', style: 'cancel' },
+      { text: 'Confirmar', onPress: () => change(item) },
     ]);
-  };
-
-  const handleCancelCheckIn = async (classId: string) => {
-    Alert.alert('Cancelar Check-in', 'Deseja cancelar seu check-in?', [
-      { text: 'Não', style: 'cancel' },
-      {
-        text: 'Sim, Cancelar',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            const response = await Api.cancelCheckIn(classId);
-            if (response.error) {
-              Alert.alert('Erro', response.error);
-              return;
-            }
-            setClasses((prevClasses) =>
-              prevClasses.map((c) =>
-                c.id === classId ? { ...c, isCheckedIn: false } : c
-              )
-            );
-            Alert.alert('Sucesso', 'Check-in cancelado com sucesso.');
-          } catch (error) {
-            Alert.alert(
-              'Erro',
-              'Falha ao cancelar check-in. Por favor, tente novamente.'
-            );
-          }
-        },
-      },
-    ]);
-  };
+  }
 
   const ClassTypeIcon = ({ type }: { type: ClassType }) => {
     const IconComponent = CLASS_ICONS[type] || Dumbbell; // Use Dumbbell as fallback
@@ -409,7 +308,7 @@ export default function ClassesScreen() {
                     styles.retryButton,
                     { backgroundColor: paperTheme.colors.primary },
                   ]}
-                  onPress={fetchClasses}
+                  onPress={() => fetchClasses()}
                 >
                   <Text
                     style={[
@@ -421,7 +320,7 @@ export default function ClassesScreen() {
                   </Text>
                 </TouchableOpacity>
               </View>
-            ) : classes.length === 0 ? (
+            ) : visible.length === 0 ? (
               <View
                 style={[
                   styles.noClassesContainer,
@@ -438,7 +337,7 @@ export default function ClassesScreen() {
                 </Text>
               </View>
             ) : (
-              classes.map((fitnessClass) => (
+              visible.map((fitnessClass) => (
                 <View
                   key={fitnessClass.id}
                   style={[
@@ -495,8 +394,12 @@ export default function ClassesScreen() {
                               { color: paperTheme.colors.onSurfaceVariant },
                             ]}
                           >
-                            {format(parseISO(fitnessClass.start), 'HH:mm')} -{' '}
-                            {format(parseISO(fitnessClass.end), 'HH:mm')}
+                            {time(
+                              fitnessClass.start,
+                              fitnessClass.timezone,
+                              true,
+                            )}{' '}
+                            - {time(fitnessClass.end, fitnessClass.timezone)}
                           </Text>
                         </View>
 
@@ -509,7 +412,7 @@ export default function ClassesScreen() {
                           >
                             {formatDuration(
                               fitnessClass.start,
-                              fitnessClass.end
+                              fitnessClass.end,
                             )}
                           </Text>
                         </View>
@@ -545,7 +448,7 @@ export default function ClassesScreen() {
                             ]}
                           >
                             {fitnessClass.bookingsCount}/{fitnessClass.capacity}{' '}
-                            vagas
+                            vagas ocupadas
                           </Text>
                         </View>
                         {fitnessClass.capacity - fitnessClass.bookingsCount <=
@@ -558,10 +461,14 @@ export default function ClassesScreen() {
                                 { color: paperTheme.colors.error },
                               ]}
                             >
-                              Restam apenas{' '}
                               {fitnessClass.capacity -
-                                fitnessClass.bookingsCount}{' '}
-                              vagas!
+                                fitnessClass.bookingsCount ===
+                              1
+                                ? 'Última vaga disponível'
+                                : 'Restam ' +
+                                  (fitnessClass.capacity -
+                                    fitnessClass.bookingsCount) +
+                                  ' vagas'}
                             </Text>
                           )}
                       </View>
@@ -574,29 +481,34 @@ export default function ClassesScreen() {
                       { borderTopColor: paperTheme.colors.surfaceVariant },
                     ]}
                   >
-                    <Image
-                      source={{
-                        uri: fitnessClass.trainerId.imageUrl,
-                      }}
-                      style={styles.instructorImage}
-                    />
+                    <Dumbbell color={paperTheme.colors.primary} size={20} />
                     <Text
                       style={[
                         styles.instructorName,
                         { color: paperTheme.colors.onSurface },
                       ]}
                     >
-                      {fitnessClass.trainerId.name}
+                      {fitnessClass.trainer}
                     </Text>
                   </View>
 
-                  {fitnessClass.isCheckedIn ? (
+                  {fitnessClass.reservation?.presenca ? (
+                    <Text style={{ color: paperTheme.colors.primary }}>
+                      Presença confirmada
+                    </Text>
+                  ) : fitnessClass.reservation ? (
                     <TouchableOpacity
                       style={[
                         styles.cancelButton,
                         { backgroundColor: paperTheme.colors.errorContainer },
                       ]}
-                      onPress={() => handleCancelCheckIn(fitnessClass.id)}
+                      disabled={
+                        changing !== undefined ||
+                        !['scheduled', 'confirmed'].includes(
+                          fitnessClass.status,
+                        )
+                      }
+                      onPress={() => confirm(fitnessClass)}
                     >
                       <XCircle size={20} color={paperTheme.colors.error} />
                       <Text
@@ -605,7 +517,7 @@ export default function ClassesScreen() {
                           { color: paperTheme.colors.error },
                         ]}
                       >
-                        Cancelar Check-in
+                        Cancelar reserva
                       </Text>
                     </TouchableOpacity>
                   ) : (
@@ -613,21 +525,19 @@ export default function ClassesScreen() {
                       style={[
                         styles.checkInButton,
                         {
-                          backgroundColor: isCheckInAllowed(fitnessClass.status)
+                          backgroundColor: allowed(fitnessClass)
                             ? paperTheme.colors.primary
                             : paperTheme.colors.surfaceVariant,
-                          opacity: isCheckInAllowed(fitnessClass.status)
-                            ? 1
-                            : 0.5,
+                          opacity: allowed(fitnessClass) ? 1 : 0.5,
                         },
                       ]}
-                      onPress={() => handleCheckIn(fitnessClass.id)}
-                      disabled={!isCheckInAllowed(fitnessClass.status)}
+                      onPress={() => confirm(fitnessClass)}
+                      disabled={!allowed(fitnessClass)}
                     >
                       <CheckCircle2
                         size={20}
                         color={
-                          isCheckInAllowed(fitnessClass.status)
+                          allowed(fitnessClass)
                             ? paperTheme.colors.onPrimary
                             : paperTheme.colors.onSurfaceVariant
                         }
@@ -636,15 +546,15 @@ export default function ClassesScreen() {
                         style={[
                           styles.checkInButtonText,
                           {
-                            color: isCheckInAllowed(fitnessClass.status)
+                            color: allowed(fitnessClass)
                               ? paperTheme.colors.onPrimary
                               : paperTheme.colors.onSurfaceVariant,
                           },
                         ]}
                       >
-                        {isCheckInAllowed(fitnessClass.status)
-                          ? 'Fazer Check-in'
-                          : 'Check-in não disponível'}
+                        {allowed(fitnessClass)
+                          ? 'Reservar vaga'
+                          : 'Reserva indisponível'}
                       </Text>
                     </TouchableOpacity>
                   )}

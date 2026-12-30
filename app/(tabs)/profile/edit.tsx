@@ -1,7 +1,7 @@
-import { useAuth } from '@/src/context/AuthContext';
+import { useTenant } from '@/src/context/TenantContext';
+import { useProfile } from '@/src/context/ProfileContext';
 import { useLocalization } from '@/src/context/LocalizationContext';
 import { useTheme } from '@/src/context/ThemeContext';
-import { ProfileService } from '@/src/services/profile';
 import { useRouter } from 'expo-router';
 import { ArrowLeft } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
@@ -28,13 +28,13 @@ const formatPhoneNumber = (value: string) => {
     return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2)}`;
   } else if (cleaned.length <= 11) {
     return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2, 7)}-${cleaned.slice(
-      7
+      7,
     )}`;
   } else {
     // Limita a 11 dígitos (com DDD)
     return `(${cleaned.slice(0, 2)}) ${cleaned.slice(2, 7)}-${cleaned.slice(
       7,
-      11
+      11,
     )}`;
   }
 };
@@ -55,7 +55,7 @@ const formatBirthDate = (value: string) => {
     // Limita a 8 dígitos (dd/mm/aaaa)
     return `${cleaned.slice(0, 2)}/${cleaned.slice(2, 4)}/${cleaned.slice(
       4,
-      8
+      8,
     )}`;
   }
 };
@@ -74,12 +74,17 @@ const formatZipCode = (value: string) => {
 
 export default function EditProfileScreen() {
   const router = useRouter();
-  const { user } = useAuth();
+  const isStudent = !!useTenant().membership?.alunoId;
+  const {
+    profile,
+    refreshProfile: loadUserProfile,
+    updateProfile,
+    loading,
+    error,
+  } = useProfile();
   const { t } = useLocalization();
   const { paperTheme } = useTheme();
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     displayName: '',
     email: '',
@@ -94,15 +99,7 @@ export default function EditProfileScreen() {
   });
 
   useEffect(() => {
-    loadUserProfile();
-  }, [user]);
-
-  const loadUserProfile = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const profile = await ProfileService.getUserProfile(user);
-
+    if (profile)
       setFormData({
         displayName: profile.displayName || '',
         email: profile.email || '',
@@ -113,16 +110,9 @@ export default function EditProfileScreen() {
         addressComplement: profile.addressComplement || '',
         addressCity: profile.addressCity || '',
         addressState: profile.addressState || '',
-        addressZip: profile.addressZip || '',
+        addressZip: formatZipCode(profile.addressZip),
       });
-    } catch (error) {
-      setError('Falha ao carregar dados do perfil');
-      Alert.alert('Erro', 'Falha ao carregar dados do perfil');
-      console.error('Error loading profile:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [profile]);
 
   const handleInputChange = (field: string, value: string) => {
     setFormData((prev) => ({
@@ -135,24 +125,39 @@ export default function EditProfileScreen() {
     try {
       setSaving(true);
 
-      await ProfileService.updateContactInfo(user, {
-        phoneNumber: formData.phoneNumber,
-        birthDate: formData.birthDate,
-        address: {
-          street: formData.addressStreet,
-          number: formData.addressNumber,
-          complement: formData.addressComplement,
-          city: formData.addressCity,
-          state: formData.addressState,
-          zip: formData.addressZip,
-        },
+      const nome = formData.displayName.trim();
+      const telefone = formData.phoneNumber.replace(/\D/g, '');
+      if (!nome) throw new Error('Preencha o nome de exibição.');
+      if (isStudent && !telefone && profile?.phoneNumber)
+        throw new Error('Preencha o telefone.');
+      await updateProfile({
+        nome,
+        ...(isStudent && {
+          telefone: telefone || undefined,
+          dataNascimento: formData.birthDate
+            ? formData.birthDate.split('/').reverse().join('-')
+            : undefined,
+          endereco: {
+            logradouro: formData.addressStreet.trim(),
+            numero: formData.addressNumber.trim(),
+            complemento: formData.addressComplement.trim(),
+            bairro: profile?.district,
+            cidade: formData.addressCity.trim(),
+            estado: formData.addressState.trim().toUpperCase(),
+            cep: formData.addressZip.replace(/\D/g, ''),
+          },
+        }),
       });
 
       Alert.alert('Sucesso', 'Dados do perfil atualizados com sucesso.');
       router.back();
     } catch (error) {
-      Alert.alert('Erro', 'Falha ao salvar os dados do perfil');
-      console.error('Error saving profile:', error);
+      Alert.alert(
+        'Erro',
+        error instanceof Error
+          ? error.message
+          : 'Falha ao salvar os dados do perfil',
+      );
     } finally {
       setSaving(false);
     }
@@ -238,7 +243,10 @@ export default function EditProfileScreen() {
               <ArrowLeft size={24} color={paperTheme.colors.onSurface} />
             </TouchableOpacity>
             <Text
-              style={[styles.headerTitle, { color: paperTheme.colors.onSurface }]}
+              style={[
+                styles.headerTitle,
+                { color: paperTheme.colors.onSurface },
+              ]}
             >
               {t('editProfile')}
             </Text>
@@ -280,7 +288,8 @@ export default function EditProfileScreen() {
                   },
                 ]}
                 value={formData.displayName}
-                editable={false}
+                maxLength={160}
+                onChangeText={(text) => handleInputChange('displayName', text)}
                 placeholder={t('enterName')}
                 placeholderTextColor={paperTheme.colors.onSurfaceVariant}
               />
@@ -313,152 +322,185 @@ export default function EditProfileScreen() {
               />
             </View>
 
-            <View style={styles.formGroup}>
-              <Text
-                style={[
-                  styles.label,
-                  { color: paperTheme.colors.onSurfaceVariant },
-                ]}
-              >
-                {t('phone')}
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    color: paperTheme.colors.onSurface,
-                    backgroundColor: paperTheme.colors.surfaceVariant,
-                    borderColor: paperTheme.colors.outline,
-                  },
-                ]}
-                value={formData.phoneNumber}
-                onChangeText={(text) => handlePhoneChange(text)}
-                placeholder={t('enterPhone')}
-                placeholderTextColor={paperTheme.colors.onSurfaceVariant}
-                keyboardType="phone-pad"
-              />
-            </View>
+            {isStudent && (
+              <>
+                <View style={styles.formGroup}>
+                  <Text
+                    style={[
+                      styles.label,
+                      { color: paperTheme.colors.onSurfaceVariant },
+                    ]}
+                  >
+                    {t('phone')}
+                  </Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      {
+                        color: paperTheme.colors.onSurface,
+                        backgroundColor: paperTheme.colors.surfaceVariant,
+                        borderColor: paperTheme.colors.outline,
+                      },
+                    ]}
+                    value={formData.phoneNumber}
+                    onChangeText={(text) => handlePhoneChange(text)}
+                    placeholder={t('enterPhone')}
+                    placeholderTextColor={paperTheme.colors.onSurfaceVariant}
+                    keyboardType="phone-pad"
+                  />
+                </View>
+                <View style={styles.formGroup}>
+                  <Text
+                    style={[
+                      styles.label,
+                      { color: paperTheme.colors.onSurfaceVariant },
+                    ]}
+                  >
+                    Data de nascimento
+                  </Text>
+                  <TextInput
+                    value={formData.birthDate}
+                    keyboardType="numeric"
+                    placeholder="DD/MM/AAAA"
+                    maxLength={10}
+                    style={[
+                      styles.input,
+                      {
+                        color: paperTheme.colors.onSurface,
+                        borderColor: paperTheme.colors.outline,
+                      },
+                    ]}
+                    onChangeText={handleBirthDateChange}
+                  />
+                </View>
+              </>
+            )}
           </View>
 
-          <View
-            style={[
-              styles.section,
-              { backgroundColor: paperTheme.colors.surface },
-            ]}
-          >
-            <Text
+          {isStudent && (
+            <View
               style={[
-                styles.sectionTitle,
-                { color: paperTheme.colors.onSurface },
+                styles.section,
+                { backgroundColor: paperTheme.colors.surface },
               ]}
             >
-              {t('address')}
-            </Text>
-
-            <View style={styles.formGroup}>
               <Text
                 style={[
-                  styles.label,
-                  { color: paperTheme.colors.onSurfaceVariant },
+                  styles.sectionTitle,
+                  { color: paperTheme.colors.onSurface },
                 ]}
               >
-                {t('street')}
+                {t('address')}
               </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    color: paperTheme.colors.onSurface,
-                    backgroundColor: paperTheme.colors.surfaceVariant,
-                    borderColor: paperTheme.colors.outline,
-                  },
-                ]}
-                value={formData.addressStreet}
-                onChangeText={(text) =>
-                  handleInputChange('addressStreet', text)
-                }
-                placeholder={t('enterStreet')}
-                placeholderTextColor={paperTheme.colors.onSurfaceVariant}
-              />
-            </View>
 
-            <View style={styles.formGroup}>
-              <Text
-                style={[
-                  styles.label,
-                  { color: paperTheme.colors.onSurfaceVariant },
-                ]}
-              >
-                {t('city')}
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    color: paperTheme.colors.onSurface,
-                    backgroundColor: paperTheme.colors.surfaceVariant,
-                    borderColor: paperTheme.colors.outline,
-                  },
-                ]}
-                value={formData.addressCity}
-                onChangeText={(text) => handleInputChange('addressCity', text)}
-                placeholder={t('enterCity')}
-                placeholderTextColor={paperTheme.colors.onSurfaceVariant}
-              />
-            </View>
+              <View style={styles.formGroup}>
+                <Text
+                  style={[
+                    styles.label,
+                    { color: paperTheme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  {t('street')}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      color: paperTheme.colors.onSurface,
+                      backgroundColor: paperTheme.colors.surfaceVariant,
+                      borderColor: paperTheme.colors.outline,
+                    },
+                  ]}
+                  value={formData.addressStreet}
+                  onChangeText={(text) =>
+                    handleInputChange('addressStreet', text)
+                  }
+                  placeholder={t('enterStreet')}
+                  placeholderTextColor={paperTheme.colors.onSurfaceVariant}
+                />
+              </View>
 
-            <View style={styles.formGroup}>
-              <Text
-                style={[
-                  styles.label,
-                  { color: paperTheme.colors.onSurfaceVariant },
-                ]}
-              >
-                {t('state')}
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    color: paperTheme.colors.onSurface,
-                    backgroundColor: paperTheme.colors.surfaceVariant,
-                    borderColor: paperTheme.colors.outline,
-                  },
-                ]}
-                value={formData.addressState}
-                onChangeText={(text) => handleInputChange('addressState', text)}
-                placeholder={t('enterState')}
-                placeholderTextColor={paperTheme.colors.onSurfaceVariant}
-              />
-            </View>
+              <View style={styles.formGroup}>
+                <Text
+                  style={[
+                    styles.label,
+                    { color: paperTheme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  {t('city')}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      color: paperTheme.colors.onSurface,
+                      backgroundColor: paperTheme.colors.surfaceVariant,
+                      borderColor: paperTheme.colors.outline,
+                    },
+                  ]}
+                  value={formData.addressCity}
+                  onChangeText={(text) =>
+                    handleInputChange('addressCity', text)
+                  }
+                  placeholder={t('enterCity')}
+                  placeholderTextColor={paperTheme.colors.onSurfaceVariant}
+                />
+              </View>
 
-            <View style={styles.formGroup}>
-              <Text
-                style={[
-                  styles.label,
-                  { color: paperTheme.colors.onSurfaceVariant },
-                ]}
-              >
-                {t('zipCode')}
-              </Text>
-              <TextInput
-                style={[
-                  styles.input,
-                  {
-                    color: paperTheme.colors.onSurface,
-                    backgroundColor: paperTheme.colors.surfaceVariant,
-                    borderColor: paperTheme.colors.outline,
-                  },
-                ]}
-                value={formData.addressZip}
-                onChangeText={(text) => handleZipCodeChange(text)}
-                placeholder={t('enterZipCode')}
-                placeholderTextColor={paperTheme.colors.onSurfaceVariant}
-                keyboardType="numeric"
-              />
-            </View>
-          </View>
+              <View style={styles.formGroup}>
+                <Text
+                  style={[
+                    styles.label,
+                    { color: paperTheme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  {t('state')}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      color: paperTheme.colors.onSurface,
+                      backgroundColor: paperTheme.colors.surfaceVariant,
+                      borderColor: paperTheme.colors.outline,
+                    },
+                  ]}
+                  value={formData.addressState}
+                  onChangeText={(text) =>
+                    handleInputChange('addressState', text)
+                  }
+                  placeholder={t('enterState')}
+                  placeholderTextColor={paperTheme.colors.onSurfaceVariant}
+                />
+              </View>
 
+              <View style={styles.formGroup}>
+                <Text
+                  style={[
+                    styles.label,
+                    { color: paperTheme.colors.onSurfaceVariant },
+                  ]}
+                >
+                  {t('zipCode')}
+                </Text>
+                <TextInput
+                  style={[
+                    styles.input,
+                    {
+                      color: paperTheme.colors.onSurface,
+                      backgroundColor: paperTheme.colors.surfaceVariant,
+                      borderColor: paperTheme.colors.outline,
+                    },
+                  ]}
+                  value={formData.addressZip}
+                  onChangeText={(text) => handleZipCodeChange(text)}
+                  placeholder={t('enterZipCode')}
+                  placeholderTextColor={paperTheme.colors.onSurfaceVariant}
+                  keyboardType="numeric"
+                />
+              </View>
+            </View>
+          )}
           <TouchableOpacity
             style={[
               styles.saveButton,

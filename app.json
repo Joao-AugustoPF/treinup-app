@@ -11,9 +11,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSCameraUsageDescription": "This app needs access to your camera to take profile pictures.",
-        "NSPhotoLibraryUsageDescription": "This app needs access to your photo library to select profile pictures.",
-        "NSMicrophoneUsageDescription": "This app needs access to your microphone for videos.",
+        "NSCameraUsageDescription": "Usar a câmera para tirar uma foto de perfil.",
+        "NSPhotoLibraryUsageDescription": "Escolher uma imagem para o perfil ou uma publicação.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.treinopp.app"
@@ -25,15 +24,15 @@
       },
       "edgeToEdgeEnabled": true,
       "package": "com.treinopp.app",
-      "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.CAMERA",
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.RECORD_AUDIO",
         "android.permission.VIBRATE",
         "android.permission.RECEIVE_BOOT_COMPLETED",
         "android.permission.WAKE_LOCK"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "web": {
@@ -55,8 +54,9 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "The app needs access to your photos to update your profile picture.",
-          "cameraPermission": "The app needs access to your camera to take a profile picture."
+          "photosPermission": "Escolher uma imagem para o perfil ou uma publicação.",
+          "cameraPermission": "Usar a câmera para tirar uma foto de perfil.",
+          "microphonePermission": false
         }
       ],
       [
@@ -69,9 +69,15 @@
           ]
         }
       ],
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ],
       "expo-video",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

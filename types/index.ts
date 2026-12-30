@@ -1,4 +1,10 @@
-export type ClassType = 'yoga' | 'pilates' | 'zumba' | 'funcional' | 'jump';
+export type ClassType =
+  | 'yoga'
+  | 'pilates'
+  | 'zumba'
+  | 'funcional'
+  | 'jump'
+  | 'outro';
 
 export type ClassStatus =
   | 'scheduled'
