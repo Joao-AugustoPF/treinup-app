@@ -27,6 +27,8 @@ export const issuer = endpoint(
   process.env.EXPO_PUBLIC_TREINOPP_ISSUER,
   'http://127.0.0.1:18981/realms/treinopp',
 );
+export const registrationOpen =
+  (process.env.EXPO_PUBLIC_TREINOPP_CADASTRO ?? 'aberto') === 'aberto';
 export const browser = Platform.OS === 'web';
 export const clientId = browser ? 'treinopp-web' : 'treinopp-app';
 export const webOrigin =

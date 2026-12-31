@@ -26,9 +26,19 @@ module.exports = ({ config }) => {
     process.env.GOOGLE_SERVICES_JSON ||
     join(process.cwd(), 'google-services.json');
   const local = process.env.TREINOPP_LOCAL === '1';
-  const release = ['preview', 'production'].includes(
-    process.env.EAS_BUILD_PROFILE,
-  );
+  const profile = process.env.EAS_BUILD_PROFILE;
+  const release = ['preview', 'piloto', 'production'].includes(profile);
+  const registration = process.env.EXPO_PUBLIC_TREINOPP_CADASTRO ?? 'aberto';
+  if (!['aberto', 'fechado'].includes(registration)) {
+    throw new Error(
+      'EXPO_PUBLIC_TREINOPP_CADASTRO deve ser aberto ou fechado.',
+    );
+  }
+  if (profile === 'piloto' && registration !== 'fechado') {
+    throw new Error(
+      'O perfil piloto exige EXPO_PUBLIC_TREINOPP_CADASTRO=fechado.',
+    );
+  }
   if (release && local) {
     throw new Error('A distribuição do app não permite a API local.');
   }

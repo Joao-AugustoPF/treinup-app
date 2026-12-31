@@ -40,6 +40,8 @@ O cliente nativo do SDK 53 precisa ser recompilado. Antes de gerar o projeto nov
 
 O [material para as lojas](docs/LOJAS.md) reúne a descrição do app, o preparo do acesso de demonstração e o roteiro de avaliação.
 
+Para homologar sem SMTP, use o perfil interno `piloto` do EAS. Ele aponta para os mesmos servidores de produção com `EXPO_PUBLIC_TREINOPP_CADASTRO=fechado`. A entrada e o convite exigem conta existente. Até o link direto de cadastro exibe a tela de login. O bloqueio de cadastro e recuperação é aplicado pelo Keycloak. Depois de habilitar e validar os dois fluxos no servidor, gere outro pacote com o perfil `production` e homologue antes de enviar às lojas.
+
 O perfil `production` em `eas.json` usa `https://api.treinopp.com` e `https://login.treinopp.com/realms/treinopp`. Evite definir valores concorrentes no ambiente remoto do EAS. Confira o pacote antes do envio. O ambiente `preview` é independente. Configure nele `EXPO_PUBLIC_TREINOPP_API` com a origem HTTPS sem `/v1` e `EXPO_PUBLIC_TREINOPP_ISSUER` com o endereço HTTPS do realm de homologação. Não inclua arquivos privados do servidor no app.
 
 Para push no Android, configure `GOOGLE_SERVICES_JSON` como arquivo para `com.treinopp.app` no EAS e associe as credenciais de envio no projeto Expo. Confira as credenciais da Apple e o recebimento nos dois sistemas em aparelhos físicos antes de ativar o envio pelo servidor.

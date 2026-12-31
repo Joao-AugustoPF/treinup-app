@@ -16,6 +16,32 @@ test('o pacote de produção aponta para a API e o realm públicos do piloto', (
   assert.equal(preview.environment, 'preview');
 });
 
+test('o piloto é interno e não permite omitir ou abrir o cadastro na compilação', (t) => {
+  const { piloto, preview, production } = JSON.parse(
+    readFileSync('eas.json', 'utf8'),
+  ).build;
+  assert.equal(piloto.extends, 'preview');
+  assert.equal(preview.distribution, 'internal');
+  assert.deepEqual(piloto.env, {
+    ...production.env,
+    EXPO_PUBLIC_TREINOPP_CADASTRO: 'fechado',
+  });
+  const original = process.env;
+  t.after(() => {
+    process.env = original;
+  });
+  process.env = { ...piloto.env, EAS_BUILD_PROFILE: 'piloto' };
+  assert.doesNotThrow(build);
+  process.env.TREINOPP_LOCAL = '1';
+  assert.throws(build, /API local/);
+  delete process.env.TREINOPP_LOCAL;
+  for (const value of ['', 'aberto', 'fehchado', undefined]) {
+    if (value === undefined) delete process.env.EXPO_PUBLIC_TREINOPP_CADASTRO;
+    else process.env.EXPO_PUBLIC_TREINOPP_CADASTRO = value;
+    assert.throws(build, /EXPO_PUBLIC_TREINOPP_CADASTRO/);
+  }
+});
+
 test('o perfil de produção exige servidores HTTPS sem dados de acesso na URL', (t) => {
   const original = { ...process.env };
   t.after(() => {

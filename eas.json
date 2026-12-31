@@ -15,6 +15,14 @@
         "buildType": "apk"
       }
     },
+    "piloto": {
+      "extends": "preview",
+      "env": {
+        "EXPO_PUBLIC_TREINOPP_API": "https://api.treinopp.com",
+        "EXPO_PUBLIC_TREINOPP_ISSUER": "https://login.treinopp.com/realms/treinopp",
+        "EXPO_PUBLIC_TREINOPP_CADASTRO": "fechado"
+      }
+    },
     "production": {
       "environment": "production",
       "env": {

@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { registrationOpen } from '../api/config';
 import type { LoginMode } from '../api/session';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -66,7 +67,8 @@ function TrainingPhoto({ landscape = false }: { landscape?: boolean }) {
   );
 }
 
-export function IdentityScreen({ register = false }: { register?: boolean }) {
+export function IdentityScreen(props: { register?: boolean }) {
+  const register = registrationOpen && props.register;
   const { login, refresh, error: sessionError } = useAuth();
   const { requestInvite } = useTenant();
   const { width, height } = useWindowDimensions();
@@ -194,15 +196,21 @@ export function IdentityScreen({ register = false }: { register?: boolean }) {
           disabled={!!busy}
           style={[styles.action, styles.primary]}
         />
-        <Button
-          title={register ? 'Entrar' : 'Criar conta'}
-          variant="secondary"
-          foreground={white}
-          onPress={() => enter(second)}
-          loading={busy === second}
-          disabled={!!busy}
-          style={[styles.action, styles.secondary]}
-        />
+        {registrationOpen ? (
+          <Button
+            title={register ? 'Entrar' : 'Criar conta'}
+            variant="secondary"
+            foreground={white}
+            onPress={() => enter(second)}
+            loading={busy === second}
+            disabled={!!busy}
+            style={[styles.action, styles.secondary]}
+          />
+        ) : (
+          <AppText color="#CED9E6" size={14} style={styles.pilot}>
+            Piloto fechado. Entre com uma conta existente.
+          </AppText>
+        )}
         <View style={styles.links}>
           <Button
             title="Usar convite"
@@ -214,14 +222,16 @@ export function IdentityScreen({ register = false }: { register?: boolean }) {
             loading={busy === 'invite'}
             onPress={() => enter('invite')}
           />
-          <Button
-            title="Esqueci minha senha"
-            variant="ghost"
-            foreground="#CED9E6"
-            disabled={!!busy}
-            loading={busy === 'recover'}
-            onPress={() => enter('recover')}
-          />
+          {registrationOpen && (
+            <Button
+              title="Esqueci minha senha"
+              variant="ghost"
+              foreground="#CED9E6"
+              disabled={!!busy}
+              loading={busy === 'recover'}
+              onPress={() => enter('recover')}
+            />
+          )}
         </View>
       </View>
     </ScrollView>
@@ -252,6 +262,7 @@ const styles = StyleSheet.create({
   action: { minHeight: 56, borderRadius: 16 },
   primary: { backgroundColor: '#0966DE', flexDirection: 'row-reverse' },
   secondary: { borderColor: '#405369', backgroundColor: '#142538' },
+  pilot: { textAlign: 'center' },
   links: {
     flexDirection: 'row',
     flexWrap: 'wrap',
