@@ -1,77 +1,95 @@
-import { ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
 import { useFonts } from 'expo-font';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import 'react-native-reanimated';
+import { ActivityIndicator, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { dark, inter } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
-import { GymProvider } from '@/src/context/GymContext';
-import { LocalizationProvider } from '@/src/context/LocalizationContext';
-import { NotificationsProvider } from '@/src/context/NotificationContext';
-import { PlanProvider } from '@/src/context/PlanContext';
-import { ProfileProvider } from '@/src/context/ProfileContext';
 import { TenantProvider, useTenant } from '@/src/context/TenantContext';
-import { useTheme } from '@/src/context/ThemeContext';
-import {
-  DarkTheme,
-  LightTheme,
-  NavigationDarkTheme,
-  NavigationLightTheme,
-} from '@/src/lib/theme';
-import { Slot } from 'expo-router';
-import { PaperProvider } from 'react-native-paper';
-
-function ThemedLayout() {
-  const { isDark, isLoading } = useTheme();
-
-  if (isLoading) {
-    return null;
-  }
-
-  return (
-    <NavigationThemeProvider
-      value={isDark ? NavigationDarkTheme : NavigationLightTheme}
-    >
-      <PaperProvider theme={isDark ? DarkTheme : LightTheme}>
-        <Slot />
-        <StatusBar style={isDark ? 'light' : 'dark'} />
-      </PaperProvider>
-    </NavigationThemeProvider>
-  );
-}
+import { ProfileProvider } from '@/src/context/ProfileContext';
+import { NotificationsProvider } from '@/src/context/NotificationContext';
+import { StudentProvider } from '@/src/context/StudentContext';
+import { useColors } from '@/src/ui';
 
 export default function RootLayout() {
-  const [loaded] = useFonts({
-    SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
-  });
-
-  if (!loaded) {
-    // Async font loading only occurs in development.
-    return null;
-  }
-
+  const [loaded, error] = useFonts(inter);
+  if (error) throw error;
   return (
-    <AuthProvider>
-      <TenantProvider>
-        <AcademyLayout />
-      </TenantProvider>
-    </AuthProvider>
+    <SafeAreaProvider>
+      {loaded ? (
+        <AuthProvider>
+          <TenantProvider>
+            <Session />
+          </TenantProvider>
+        </AuthProvider>
+      ) : (
+        <Pending />
+      )}
+    </SafeAreaProvider>
   );
 }
 
-function AcademyLayout() {
-  const { activeTenantId } = useTenant();
-  const { user } = useAuth();
+function Pending() {
   return (
-    <ProfileProvider key={(user?.id ?? '') + '-' + (activeTenantId ?? '')}>
-      <NotificationsProvider>
-        <LocalizationProvider>
-          <GymProvider>
-            <PlanProvider>
-              <ThemedLayout />
-            </PlanProvider>
-          </GymProvider>
-        </LocalizationProvider>
-      </NotificationsProvider>
+    <View
+      style={{ flex: 1, justifyContent: 'center', backgroundColor: 'white' }}
+    >
+      <ActivityIndicator
+        accessibilityLabel="Abrindo TreinOPP"
+        color="#195EC3"
+        size="large"
+      />
+    </View>
+  );
+}
+
+function Session() {
+  const { user } = useAuth();
+  const { isLoading, membership } = useTenant();
+  if (isLoading) return <Pending />;
+  // Ao trocar de conta ou vínculo, descartar toda a árvore que contém dados do aluno anterior.
+  const key = [user?.id, membership?.academiaId, membership?.alunoId].join('/');
+  return (
+    <ProfileProvider key={key}>
+      <StudentProvider>
+        <NotificationsProvider>
+          <Navigation />
+        </NotificationsProvider>
+      </StudentProvider>
     </ProfileProvider>
+  );
+}
+
+function Navigation() {
+  const { user } = useAuth();
+  const { membership, inviteRequested } = useTenant();
+  const c = useColors();
+  return (
+    <>
+      <StatusBar style={c === dark ? 'light' : 'dark'} />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: c.bg },
+        }}
+      >
+        <Stack.Protected guard={!!membership && !inviteRequested}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="(student)" />
+        </Stack.Protected>
+        <Stack.Protected guard={!!user}>
+          <Stack.Screen name="academias" />
+        </Stack.Protected>
+        <Stack.Protected guard={!user}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
+        <Stack.Screen name="auth/callback" />
+        <Stack.Screen name="api/auth/callback" />
+        <Stack.Screen name="auth/logout" />
+        <Stack.Screen name="auth/jwt/sign-in" />
+        <Stack.Screen name="+not-found" />
+      </Stack>
+    </>
   );
 }

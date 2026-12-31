@@ -19,6 +19,13 @@ expo-env.d.ts
 *.p12
 *.key
 *.mobileprovision
+*.keystore
+*.pfx
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+credentials.json
 
 # Metro
 .metro-health-check*
@@ -38,6 +45,8 @@ yarn-error.*
 # local env files
 .env*.local
 .env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo

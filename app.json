@@ -1,18 +1,17 @@
 {
   "expo": {
-    "name": "treinopp",
+    "name": "TreinOPP",
     "slug": "treinopp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "treinopp",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
         "NSCameraUsageDescription": "Usar a câmera para tirar uma foto de perfil.",
-        "NSPhotoLibraryUsageDescription": "Escolher uma imagem para o perfil ou uma publicação.",
+        "NSPhotoLibraryUsageDescription": "Escolha uma imagem para seu perfil de aluno.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.treinopp.app"
@@ -22,7 +21,6 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true,
       "package": "com.treinopp.app",
       "permissions": [
         "android.permission.CAMERA",
@@ -42,6 +40,7 @@
     },
     "plugins": [
       "expo-router",
+      "./plugins/with-windows-cmake.js",
       [
         "expo-splash-screen",
         {
@@ -54,7 +53,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Escolher uma imagem para o perfil ou uma publicação.",
+          "photosPermission": "Escolha uma imagem para seu perfil de aluno.",
           "cameraPermission": "Usar a câmera para tirar uma foto de perfil.",
           "microphonePermission": false
         }
@@ -69,15 +68,10 @@
           ]
         }
       ],
-      [
-        "expo-audio",
-        {
-          "microphonePermission": false
-        }
-      ],
       "expo-video",
       "expo-web-browser",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": true

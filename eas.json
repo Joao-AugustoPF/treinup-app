@@ -9,12 +9,18 @@
       "distribution": "internal"
     },
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_TREINOPP_API": "https://api.treinopp.com",
+        "EXPO_PUBLIC_TREINOPP_ISSUER": "https://login.treinopp.com/realms/treinopp"
+      },
       "autoIncrement": true
     }
   },

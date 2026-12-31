@@ -1,4 +1,4 @@
-import { academyPath, pages, request } from '../api/client';
+import { academyPath, request } from '../api/client';
 import type { Api } from '../api/types';
 import { paymentLink } from './paymentLink';
 
@@ -39,17 +39,6 @@ export async function checkout(academyId: number, invoiceId: number) {
 }
 
 export type Recurring = Api['RecorrenciaMercadoPago'];
-
-export function subscriptions(
-  academyId: number,
-  studentId: number,
-  signal: AbortSignal,
-) {
-  return pages<Api['Assinatura']>(
-    academyPath(academyId, `/alunos/${studentId}/assinaturas`),
-    signal,
-  );
-}
 
 function recurringPath(academyId: number, id: number) {
   return academyPath(academyId, `/assinaturas/${id}/recorrencia`);

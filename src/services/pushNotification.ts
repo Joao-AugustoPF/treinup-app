@@ -1,6 +1,13 @@
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
+import {
+  AndroidImportance,
+  getExpoPushTokenAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  setNotificationChannelAsync,
+  setNotificationHandler,
+} from 'expo-notifications';
 import { Platform } from 'react-native';
 
 export type PushNotificationToken = {
@@ -13,7 +20,7 @@ class PushNotificationService {
   }
 
   private setupNotificationHandler() {
-    Notifications.setNotificationHandler({
+    setNotificationHandler({
       handleNotification: async () => ({
         shouldShowBanner: true,
         shouldShowList: true,
@@ -26,10 +33,10 @@ class PushNotificationService {
   async registerForPushNotifications(): Promise<PushNotificationToken | null> {
     if (Platform.OS === 'web' || !Device.isDevice) return null;
     if (Platform.OS === 'android') await this.setupAndroidChannel();
-    const permission = await Notifications.getPermissionsAsync();
+    const permission = await getPermissionsAsync();
     if (!permission.granted) {
       if (!permission.canAskAgain) return null;
-      const decision = await Notifications.requestPermissionsAsync();
+      const decision = await requestPermissionsAsync();
       if (!decision.granted) return null;
     }
     const projectId =
@@ -39,35 +46,35 @@ class PushNotificationService {
       throw new Error(
         'O aplicativo não tem um projeto de notificações configurado.',
       );
-    const token = await Notifications.getExpoPushTokenAsync({ projectId });
+    const token = await getExpoPushTokenAsync({ projectId });
     return { expoToken: token.data };
   }
 
   private async setupAndroidChannel() {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Default',
-      importance: Notifications.AndroidImportance.MAX,
+    await setNotificationChannelAsync('default', {
+      name: 'Avisos gerais',
+      importance: AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#FF231F7C',
     });
 
-    await Notifications.setNotificationChannelAsync('workout', {
-      name: 'Workout Reminders',
-      importance: Notifications.AndroidImportance.HIGH,
+    await setNotificationChannelAsync('workout', {
+      name: 'Lembretes de treino',
+      importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#4CAF50',
     });
 
-    await Notifications.setNotificationChannelAsync('progress', {
-      name: 'Progress Updates',
-      importance: Notifications.AndroidImportance.DEFAULT,
+    await setNotificationChannelAsync('progress', {
+      name: 'Atualizações de progresso',
+      importance: AndroidImportance.DEFAULT,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#2196F3',
     });
 
-    await Notifications.setNotificationChannelAsync('community', {
-      name: 'Community',
-      importance: Notifications.AndroidImportance.DEFAULT,
+    await setNotificationChannelAsync('community', {
+      name: 'Comunidade',
+      importance: AndroidImportance.DEFAULT,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: '#FF9800',
     });

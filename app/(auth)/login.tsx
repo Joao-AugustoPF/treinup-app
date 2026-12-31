@@ -1,4 +1,1 @@
-import { IdentityScreen } from '@/src/components/IdentityScreen';
-export default function LoginScreen() {
-  return <IdentityScreen />;
-}
+export { IdentityScreen as default } from '@/src/components/IdentityScreen';

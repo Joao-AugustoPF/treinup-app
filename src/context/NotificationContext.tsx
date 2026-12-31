@@ -7,11 +7,12 @@ import {
   useState,
 } from 'react';
 import { AppState, Platform } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRootNavigationState, useRouter } from 'expo-router';
 import * as Expo from 'expo-notifications';
 import { inbox, registerDevice, updateInbox } from '../services/notification';
-import { pushNotificationService as push } from '../services/pushNotification';
+import { pushNotificationService } from '../services/pushNotification';
 import { deviceBindings } from '../services/deviceBinding';
+import { listenForInbox } from '../services/inboxTap';
 import { useTenant } from './TenantContext';
 import { useProfile } from './ProfileContext';
 import { beforeLogout } from '../api/session';
@@ -20,8 +21,9 @@ type InboxPage = Awaited<ReturnType<typeof inbox>>;
 export type Notification = InboxPage['notifications'][number];
 type InboxState = InboxPage & {
   loading: boolean;
-  changePage: (page: number) => Promise<void>;
   error: string | null;
+  pushError: string | null;
+  changePage: (page: number) => Promise<void>;
   markAsRead: (id: string) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   clearNotification: (id: string) => Promise<void>;
@@ -30,34 +32,54 @@ type InboxState = InboxPage & {
 };
 const devices = deviceBindings(registerDevice);
 const Context = createContext<InboxState | null>(null);
+const empty: InboxPage = {
+  page: 0,
+  pageCount: 0,
+  unreadCount: 0,
+  notifications: [],
+};
 
 export function NotificationsProvider({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { activeTenantId: gym } = useTenant();
+  const { activeTenantId } = useTenant();
+  return (
+    <InboxProvider key={activeTenantId ?? 'none'} gym={activeTenantId}>
+      {children}
+    </InboxProvider>
+  );
+}
+
+function InboxProvider({
+  gym,
+  children,
+}: {
+  gym: string | null;
+  children: React.ReactNode;
+}) {
   const { profile } = useProfile();
-  const enabled = profile?.preferences.notifications;
-  const [data, setData] = useState<InboxPage>({
-    page: 0,
-    pageCount: 0,
-    unreadCount: 0,
-    notifications: [],
-  });
-  const current = useRef(0);
-  const mounted = useRef(false);
+  const enabled =
+    profile?.tenantId === gym && profile?.preferences.notifications;
+  const [data, setData] = useState<InboxPage>(empty);
   const [loading, setLoading] = useState(Boolean(gym));
   const [error, setError] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
+  const current = useRef(0);
   const active = useRef<AbortController | null>(null);
+  const mounted = useRef(false);
   const router = useRouter();
+  const navigationKey = useRootNavigationState()?.key;
+  const { inviteRequested } = useTenant();
+
   const changePage = useCallback(
     async (page: number) => {
       if (!gym || !mounted.current) return;
-      if (page !== current.current) setLoading(true);
       active.current?.abort();
       const controller = new AbortController();
       active.current = controller;
+      setLoading(true);
       try {
         const next = await inbox(gym, page, controller.signal);
         if (!controller.signal.aborted) {
@@ -96,23 +118,22 @@ export function NotificationsProvider({
             () => void refreshNotifications(),
           )
         : null;
-    const opened =
-      Platform.OS !== 'web'
-        ? Expo.addNotificationResponseReceivedListener(() => {
-            void changePage(0);
-            router.push('/notifications');
-          })
-        : null;
     return () => {
       mounted.current = false;
       active.current?.abort();
       sub.remove();
       clearInterval(timer);
       received?.remove();
-      opened?.remove();
     };
-  }, [gym, refreshNotifications, router, changePage]);
-
+  }, [gym, refreshNotifications]);
+  useEffect(() => {
+    if (Platform.OS === 'web' || !navigationKey || !gym || inviteRequested)
+      return;
+    return listenForInbox(Expo, () => {
+      void changePage(0);
+      router.navigate('/notifications');
+    });
+  }, [changePage, gym, inviteRequested, navigationKey, router]);
   useEffect(() => {
     if (!gym || !enabled || Platform.OS === 'web') return;
     const binding = devices.open(gym);
@@ -120,9 +141,22 @@ export function NotificationsProvider({
     let mounted = true;
     const sync = async () => {
       try {
-        await binding.register(() => push.registerForPushNotifications());
+        await binding.register(async () => {
+          const token =
+            await pushNotificationService.registerForPushNotifications();
+          if (mounted)
+            setPushError(
+              token
+                ? null
+                : 'Notificações indisponíveis neste aparelho. Confira as permissões.',
+            );
+          return token;
+        });
       } catch {
-        if (mounted) setError('O dispositivo não foi registrado para avisos.');
+        if (mounted)
+          setPushError(
+            'Não foi possível registrar este aparelho para notificações.',
+          );
       }
     };
     void sync();
@@ -133,40 +167,42 @@ export function NotificationsProvider({
       mounted = false;
       unsubscribe();
       resume.remove();
-      void binding
-        .close()
-        .catch(() => setError('Não foi possível remover este dispositivo.'));
+      void binding.close().catch(() => {
+        console.warn(
+          'Não foi possível remover o registro de notificações deste aparelho.',
+        );
+      });
     };
   }, [enabled, gym]);
 
   async function change(method: 'PUT' | 'DELETE', id?: string) {
-    if (!gym) return;
+    if (!gym || !mounted.current) return;
     try {
       await updateInbox(gym, method, id);
-      await refreshNotifications();
+      if (mounted.current) await refreshNotifications();
     } catch {
-      setError('Não foi possível atualizar os avisos.');
+      if (mounted.current) setError('Não foi possível atualizar os avisos.');
     }
   }
   return (
     <Context.Provider
       value={{
         ...data,
-        changePage,
         loading,
         error,
+        pushError,
+        changePage,
+        refreshNotifications,
         markAsRead: (id) => change('PUT', id),
         markAllAsRead: () => change('PUT'),
         clearNotification: (id) => change('DELETE', id),
         clearAllNotifications: () => change('DELETE'),
-        refreshNotifications,
       }}
     >
       {children}
     </Context.Provider>
   );
 }
-
 export function useNotifications() {
   const data = useContext(Context);
   if (!data)

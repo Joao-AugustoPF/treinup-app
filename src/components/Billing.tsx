@@ -1,93 +1,65 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
-import { ActivityIndicator, Button, Text } from 'react-native-paper';
+import { useCallback, useRef, useState } from 'react';
+import { AppState, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import * as Browser from 'expo-web-browser';
+import { useTenant } from '@/src/context/TenantContext';
+import { useStudent } from '@/src/context/StudentContext';
+import { AppText, Button, Card, State, useColors } from '@/src/ui';
+import type { Api } from '@/src/api/types';
+import { checkout, invoices, payments } from '@/src/services/payment';
 import { AutomaticPayments } from './AutomaticPayments';
-import { ApiError } from '../api/client';
-import type { Api } from '../api/types';
-import { useTenant } from '../context/TenantContext';
-import { useTheme } from '../context/ThemeContext';
-import {
-  checkout,
-  invoices,
-  payments,
-  type Invoice,
-} from '../services/payment';
 
-const currency = new Intl.NumberFormat('pt-BR', {
+const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
 });
-const names = { pago: 'Pago', atrasado: 'Em atraso', pendente: 'Em aberto' };
+const labels = { pago: 'Pago', atrasado: 'Em atraso', pendente: 'Em aberto' };
 const methods = {
   pix: 'Pix',
   dinheiro: 'Dinheiro',
   cartao_credito: 'Crédito',
   cartao_debito: 'Débito',
 };
-
 export function Billing() {
   const { membership } = useTenant();
-  if (!membership?.alunoId) return null;
+  if (!membership?.alunoId)
+    return <State title="Vínculo de aluno indisponível" />;
   return (
-    <InvoiceList
-      academyId={membership.academiaId}
-      studentId={membership.alunoId}
-      key={membership.academiaId + '-' + membership.alunoId}
+    <Invoices
+      key={membership.academiaId + ':' + membership.alunoId}
+      academy={membership.academiaId}
+      student={membership.alunoId}
     />
   );
 }
-
-function InvoiceList({
-  academyId,
-  studentId,
-}: {
-  academyId: number;
-  studentId: number;
-}) {
-  const {
-    paperTheme: { colors },
-  } = useTheme();
+function Invoices({ academy, student }: { academy: number; student: number }) {
+  const c = useColors();
+  const { plans } = useStudent();
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Api['PaginaMensalidade']>();
   const [error, setError] = useState('');
-  const [waiting, setWaiting] = useState(false);
-  const [paymentId, setPaymentId] = useState<number>();
+  const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState('');
+  const [paying, setPaying] = useState(false);
   const active = useRef(false);
   const pending = useRef(false);
-  const request = useRef<AbortController | undefined>(undefined);
+  const current = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
-    request.current?.abort();
+    current.current?.abort();
     const controller = new AbortController();
-    request.current = controller;
-    setWaiting(true);
+    current.current = controller;
+    setLoading(true);
     setError('');
     try {
-      const result = await invoices(
-        academyId,
-        studentId,
-        page,
-        controller.signal,
-      );
-      if (!controller.signal.aborted) {
-        setData(result);
-        if (
-          result.items.some(
-            (row) => row.id === paymentId && row.status === 'pago',
-          )
-        ) {
-          setNotice('Pagamento confirmado.');
-        }
-      }
+      const result = await invoices(academy, student, page, controller.signal);
+      if (!controller.signal.aborted) setData(result);
     } catch {
       if (!controller.signal.aborted)
         setError('Não foi possível consultar as mensalidades.');
     } finally {
-      if (!controller.signal.aborted) setWaiting(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  }, [page, academyId, studentId, paymentId]);
+  }, [academy, student, page]);
   useFocusEffect(
     useCallback(() => {
       active.current = true;
@@ -97,136 +69,152 @@ function InvoiceList({
       });
       return () => {
         active.current = false;
-        request.current?.abort();
+        current.current?.abort();
         listener.remove();
       };
     }, [load]),
   );
-
-  async function pay(row: Invoice) {
+  async function pay(id: number) {
     if (pending.current) return;
     pending.current = true;
-    setPaymentId(row.id);
-    setNotice('Preparando o pagamento…');
+    setPaying(true);
+    setNotice('Preparando pagamento…');
     try {
-      const url = await checkout(academyId, row.id);
-      if (!active.current) return;
-      setNotice(
-        'Confira o status após pagar. A confirmação pode levar alguns minutos.',
-      );
-      await Browser.openBrowserAsync(url);
-    } catch (e) {
-      setNotice(
-        e instanceof ApiError
-          ? e.message
-          : 'Não foi possível abrir o Mercado Pago.',
-      );
+      const url = await checkout(academy, id);
+      if (active.current) {
+        setNotice(
+          'Após pagar, atualize a situação. A confirmação pode levar alguns minutos.',
+        );
+        await Browser.openBrowserAsync(url);
+      }
+    } catch {
+      if (active.current)
+        setNotice(
+          'Não foi possível abrir o pagamento. Atualize a situação antes de tentar novamente.',
+        );
     } finally {
       pending.current = false;
+      setPaying(false);
       if (active.current) void load();
     }
   }
   return (
-    <View style={[styles.container, { backgroundColor: colors.surface }]}>
-      <View style={styles.header}>
-        <Text variant="titleMedium">Mensalidades</Text>
-        <Button onPress={load} disabled={waiting} compact>
-          Atualizar
-        </Button>
-      </View>
-      <AutomaticPayments academyId={academyId} studentId={studentId} />
-      {waiting && <ActivityIndicator size="small" />}
+    <>
+      {!!plans.length && (
+        <Card>
+          <AutomaticPayments />
+        </Card>
+      )}
+      <Button
+        title="Atualizar mensalidades"
+        variant="secondary"
+        disabled={loading}
+        onPress={() => void load()}
+      />
+      {!!notice && (
+        <AppText color={c.sub} accessibilityLiveRegion="polite">
+          {notice}
+        </AppText>
+      )}
       {error ? (
-        <Text style={{ color: colors.error }} accessibilityRole="alert">
-          {error}
-        </Text>
+        <State
+          title="Mensalidades indisponíveis"
+          message={error}
+          onRetry={() => void load()}
+        />
+      ) : loading && !data ? (
+        <State title="Carregando mensalidades" loading />
       ) : data?.items.length === 0 ? (
-        <Text>Nenhuma mensalidade emitida.</Text>
+        <State title="Nenhuma mensalidade emitida" />
       ) : (
         data?.items.map((row) => (
-          <View
-            key={row.id}
-            style={[styles.item, { borderColor: colors.outlineVariant }]}
-          >
-            <View style={styles.header}>
-              <Text variant="titleMedium">
-                {currency.format(row.valorCentavos / 100)}
-              </Text>
-              <Text
-                style={{
-                  color:
-                    row.status === 'atrasado' ? colors.error : colors.primary,
-                }}
+          <Card key={row.id}>
+            <View
+              style={{
+                flexDirection: 'row',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <AppText weight="bold" size={20}>
+                {money.format(row.valorCentavos / 100)}
+              </AppText>
+              <AppText
+                weight="semibold"
+                color={
+                  row.status === 'atrasado'
+                    ? c.danger
+                    : row.status === 'pago'
+                      ? c.success
+                      : c.warning
+                }
               >
-                {names[row.status]}
-              </Text>
+                {labels[row.status]}
+              </AppText>
             </View>
-            <Text variant="bodySmall">
+            <AppText color={c.sub}>
               Vencimento em {row.vencimento.split('-').reverse().join('/')}
-            </Text>
-            {row.status !== 'pago' ? (
-              <Button
-                mode="contained"
-                style={styles.pay}
-                onPress={() => pay(row)}
-                disabled={pending.current || waiting}
-              >
-                Pagar com Mercado Pago
-              </Button>
+            </AppText>
+            {row.status === 'pago' ? (
+              <Receipt academy={academy} id={row.id} />
             ) : (
-              <Receipt academyId={academyId} id={row.id} />
+              <Button
+                title="Pagar com Mercado Pago"
+                disabled={loading || paying}
+                onPress={() => void pay(row.id)}
+              />
             )}
-          </View>
+          </Card>
         ))
       )}
-      {!!notice && (
-        <Text accessibilityLiveRegion="polite" variant="bodySmall">
-          {notice}
-        </Text>
-      )}
       {data && data.total > 5 && (
-        <View style={styles.header}>
+        <View style={{ gap: 8 }}>
+          <AppText>
+            Página {page + 1} de {Math.ceil(data.total / 5)}
+          </AppText>
           <Button
-            disabled={page === 0 || waiting}
+            title="Anterior"
+            variant="secondary"
+            disabled={!page || loading}
             onPress={() => {
               setData(undefined);
               setPage(page - 1);
             }}
-          >
-            Anterior
-          </Button>
-          <Text>
-            {page + 1} de {Math.ceil(data.total / 5)}
-          </Text>
+          />
           <Button
-            disabled={(page + 1) * 5 >= data.total || waiting}
+            title="Próxima"
+            variant="secondary"
+            disabled={(page + 1) * 5 >= data.total || loading}
             onPress={() => {
               setData(undefined);
               setPage(page + 1);
             }}
-          >
-            Próxima
-          </Button>
+          />
         </View>
       )}
-    </View>
+    </>
   );
 }
-
-function Receipt({ academyId, id }: { academyId: number; id: number }) {
+function Receipt({ academy, id }: { academy: number; id: number }) {
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<string>();
-  useEffect(() => {
-    if (!open) return;
+  const [result, setResult] = useState('');
+  const current = useRef<AbortController | null>(null);
+  const load = useCallback(() => {
+    current.current?.abort();
     const controller = new AbortController();
-    setResult(undefined);
-    payments(academyId, id, controller.signal)
+    current.current = controller;
+    setResult('');
+    payments(academy, id, controller.signal)
       .then((history) => {
         if (controller.signal.aborted) return;
         const payment = history.items.find((item) => !item.estornadoEm);
         setResult(
           payment
-            ? `${methods[payment.forma]} · ${new Date(payment.pagoEm).toLocaleDateString('pt-BR')}`
+            ? methods[payment.forma] +
+                ' · ' +
+                new Date(payment.pagoEm).toLocaleDateString('pt-BR')
             : 'Consulte a recepção para confirmar o pagamento.',
         );
       })
@@ -234,36 +222,24 @@ function Receipt({ academyId, id }: { academyId: number; id: number }) {
         if (!controller.signal.aborted)
           setResult('Falha ao consultar o pagamento.');
       });
-    return () => controller.abort();
-  }, [open, academyId, id]);
+  }, [academy, id]);
+  useFocusEffect(
+    useCallback(() => {
+      if (open) load();
+      return () => current.current?.abort();
+    }, [load, open]),
+  );
   return (
-    <View>
-      <Button compact onPress={() => setOpen(!open)}>
-        {open ? 'Ocultar detalhes' : 'Ver pagamento'}
-      </Button>
-      {open && <Text>{result ?? 'Consultando…'}</Text>}
+    <View style={{ gap: 6 }}>
+      <Button
+        title={open ? 'Ocultar detalhes' : 'Ver pagamento'}
+        variant="secondary"
+        onPress={() => setOpen(!open)}
+      />
+      {open && <AppText>{result || 'Consultando…'}</AppText>}
+      {open && result === 'Falha ao consultar o pagamento.' && (
+        <Button title="Tentar novamente" variant="ghost" onPress={load} />
+      )}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    borderRadius: 16,
-    padding: 16,
-    marginVertical: 12,
-    width: '100%',
-    gap: 6,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  item: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 12,
-    gap: 4,
-  },
-  pay: { marginTop: 8 },
-});

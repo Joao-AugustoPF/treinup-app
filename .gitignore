@@ -21,6 +21,8 @@ google-services.json
 *.p12
 *.key
 *.mobileprovision
+*.keystore
+credentials.json
 
 # Metro
 .metro-health-check*

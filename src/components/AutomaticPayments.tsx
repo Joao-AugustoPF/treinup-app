@@ -1,18 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { AppState, View } from 'react-native';
-import { ActivityIndicator, Button, Text } from 'react-native-paper';
 import { useFocusEffect } from 'expo-router';
 import * as Browser from 'expo-web-browser';
-import { ApiError } from '../api/client';
-import type { Api } from '../api/types';
-import { authorizationLink } from '../services/paymentLink';
+import { ApiError } from '@/src/api/client';
+import type { Api } from '@/src/api/types';
+import { AppText, Button, useColors } from '@/src/ui';
+import { authorizationLink } from '@/src/services/paymentLink';
 import {
   cancelRecurring,
   recurring,
   startRecurring,
-  subscriptions,
   type Recurring,
-} from '../services/payment';
+} from '@/src/services/payment';
+
+import { useStudent } from '@/src/context/StudentContext';
+import { allowRecurring } from '@/src/services/plan';
 
 const labels = {
   inativa: 'Desativado',
@@ -22,76 +24,68 @@ const labels = {
   cancelando: 'Cancelamento em processamento',
   cancelada: 'Cancelado',
 } satisfies Record<Recurring['situacao'], string>;
-
-const amount = new Intl.NumberFormat('pt-BR', {
+const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
 });
-function date(value: string) {
-  return value.split('-').reverse().join('/');
-}
+type Plan = Api['Assinatura'];
 
-type Subscription = Api['Assinatura'];
-type Props = { academyId: number; studentId: number };
-
-export function AutomaticPayments({ academyId, studentId }: Props) {
+export function AutomaticPayments() {
+  const c = useColors();
+  const { plans, academy, status, canTrain, reload } = useStudent();
   const [expanded, setExpanded] = useState(false);
-  const [plans, setPlans] = useState<Subscription[]>();
   const [selected, setSelected] = useState<number>();
-  const [error, setError] = useState(false);
-  const [reload, setReload] = useState(0);
-  useEffect(() => {
-    if (!expanded) return;
-    const controller = new AbortController();
-    setError(false);
-    subscriptions(academyId, studentId, controller.signal)
-      .then((all) => {
-        if (controller.signal.aborted) return;
-        setPlans(all);
-        setSelected(all.find((plan) => plan.ativa)?.id ?? all[0]?.id);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
-      });
-    return () => controller.abort();
-  }, [academyId, expanded, studentId, reload]);
-  const plan = plans?.find((item) => item.id === selected);
+  const [busy, setBusy] = useState(false);
+  const plan =
+    plans.find((p) => p.id === selected) ??
+    plans.find((p) => p.ativa) ??
+    plans[0];
+  if (!plan) return null;
   return (
-    <View style={{ gap: 8 }}>
+    <View style={{ gap: 12 }}>
+      <AppText
+        size={13}
+        weight="semibold"
+        color={canTrain ? c.success : c.warning}
+      >
+        {status}
+      </AppText>
+      <AppText weight="bold" size={20}>
+        {plan.nome}
+      </AppText>
+      <AppText color={c.sub}>
+        {plan.inicio.split('-').reverse().join('/')} a{' '}
+        {plan.fim.split('-').reverse().join('/')}
+      </AppText>
       <Button
-        mode="outlined"
-        accessibilityState={{ expanded }}
+        title={
+          expanded ? 'Fechar pagamento automático' : 'Pagamento automático'
+        }
+        variant="secondary"
+        disabled={busy}
         onPress={() => {
-          setPlans(undefined);
+          if (!expanded) void reload();
           setExpanded(!expanded);
         }}
-      >
-        {expanded ? 'Fechar pagamento automático' : 'Pagamento automático'}
-      </Button>
+      />
       {expanded && (
         <>
-          {error ? (
-            <Button onPress={() => setReload((n) => n + 1)}>
-              Tentar carregar planos novamente
-            </Button>
-          ) : !plans ? (
-            <ActivityIndicator />
-          ) : !plans.length ? (
-            <Text>Você ainda não tem um plano.</Text>
-          ) : null}
-          {plans &&
-            plans.length > 1 &&
-            plans.map((item) => (
+          {plans.length > 1 &&
+            plans.map((p) => (
               <Button
-                key={item.id}
-                accessibilityState={{ selected: item.id === selected }}
-                mode={item.id === selected ? 'contained-tonal' : 'text'}
-                onPress={() => setSelected(item.id)}
-              >
-                {item.nome} · {date(item.inicio)}
-              </Button>
+                key={p.id}
+                title={p.nome + ' · ' + p.inicio.split('-').reverse().join('/')}
+                variant={plan.id === p.id ? 'primary' : 'secondary'}
+                disabled={busy}
+                onPress={() => setSelected(p.id)}
+              />
             ))}
-          {plan && <Mandate key={plan.id} plan={plan} academyId={academyId} />}
+          <Mandate
+            key={plan.id}
+            plan={plan}
+            academyId={Number(academy)}
+            onBusyChange={setBusy}
+          />
         </>
       )}
     </View>
@@ -101,17 +95,20 @@ export function AutomaticPayments({ academyId, studentId }: Props) {
 function Mandate({
   plan,
   academyId,
+  onBusyChange,
 }: {
-  plan: Subscription;
+  plan: Plan;
   academyId: number;
+  onBusyChange: (busy: boolean) => void;
 }) {
+  const c = useColors();
   const [data, setData] = useState<Recurring>();
   const [confirm, setConfirm] = useState<'start' | 'cancel'>();
   const [waiting, setWaiting] = useState(false);
   const [notice, setNotice] = useState('');
   const active = useRef(false);
   const pending = useRef(false);
-  const current = useRef<AbortController | undefined>(undefined);
+  const current = useRef<AbortController | null>(null);
   const refresh = useCallback(async () => {
     if (pending.current || !active.current) return;
     current.current?.abort();
@@ -134,7 +131,6 @@ function Mandate({
       if (!controller.signal.aborted) setWaiting(false);
     }
   }, [academyId, plan.id]);
-
   useFocusEffect(
     useCallback(() => {
       active.current = true;
@@ -149,10 +145,18 @@ function Mandate({
       };
     }, [refresh]),
   );
-
+  const { canTrain } = useStudent();
+  const allowed = canTrain && allowRecurring(plan);
   async function proceed(action: 'start' | 'cancel' | 'resume') {
-    if (pending.current || waiting || !data) return;
+    if (
+      pending.current ||
+      waiting ||
+      !data ||
+      (action !== 'cancel' && !allowed)
+    )
+      return;
     pending.current = true;
+    onBusyChange(true);
     current.current?.abort();
     setWaiting(true);
     setConfirm(undefined);
@@ -166,77 +170,101 @@ function Mandate({
         if (result.situacao === 'pendente' && result.url && active.current)
           await Browser.openBrowserAsync(authorizationLink(result.url));
       }
-    } catch (error) {
+    } catch (e) {
       failed = true;
       setData(undefined);
       setNotice(
-        error instanceof ApiError && error.status === 409
+        e instanceof ApiError && e.status === 409
           ? 'Este plano ainda não permite a operação. Confira as parcelas e a conta de recebimento com a equipe.'
           : 'Não foi possível confirmar a operação. Atualize antes de tentar novamente.',
       );
     } finally {
       pending.current = false;
+      onBusyChange(false);
       setWaiting(false);
       if (!failed) void refresh();
     }
   }
   const start = data?.situacao === 'inativa' || data?.situacao === 'cancelada';
   return (
-    <View style={{ gap: 8 }}>
-      <Text variant="titleSmall">
-        {plan.nome} · {amount.format(plan.valorCentavos / 100)} por mês
-      </Text>
-      <Text>
-        De {date(plan.inicio)} a {date(plan.fim)}
-      </Text>
+    <View style={{ gap: 9 }}>
+      <AppText weight="bold" size={17}>
+        {money.format(plan.valorCentavos / 100)} por mês
+      </AppText>
       {data && (
-        <Text accessibilityLiveRegion="polite">{labels[data.situacao]}</Text>
+        <AppText accessibilityLiveRegion="polite">
+          {labels[data.situacao]}
+        </AppText>
+      )}
+      {data?.situacao === 'pausada' && (
+        <AppText color={c.sub}>
+          A recorrência está pausada no Mercado Pago. Consulte a equipe ou
+          cancele os próximos débitos antes de autorizar novamente.
+        </AppText>
       )}
       {!!data?.parcelasPendentes && (
-        <Text>
+        <AppText>
           Parcelas em conciliação. Aguarde a confirmação antes de pagar
           novamente.
-        </Text>
+        </AppText>
       )}
-      {!!notice && <Text accessibilityRole="alert">{notice}</Text>}
-      {confirm ? (
-        <View style={{ gap: 8 }}>
-          <Text>
+      {!!notice && (
+        <AppText color={c.danger} accessibilityRole="alert">
+          {notice}
+        </AppText>
+      )}
+      {confirm && (confirm === 'cancel' || allowed) ? (
+        <>
+          <AppText>
             {confirm === 'start'
-              ? 'Você vai autorizar as próximas parcelas mensais no Mercado Pago. Confira os valores e as datas antes de confirmar lá.'
+              ? 'Confira valores e datas no Mercado Pago antes de autorizar as próximas parcelas.'
               : 'Cancelar os próximos débitos automáticos? Seu plano e as parcelas em aberto continuam válidos.'}
-          </Text>
-          <Button mode="contained" onPress={() => proceed(confirm)}>
-            {confirm === 'start'
-              ? 'Ir ao Mercado Pago'
-              : 'Confirmar cancelamento'}
-          </Button>
-          <Button onPress={() => setConfirm(undefined)}>Voltar</Button>
-        </View>
+          </AppText>
+          <Button
+            title={
+              confirm === 'start'
+                ? 'Ir ao Mercado Pago'
+                : 'Confirmar cancelamento'
+            }
+            onPress={() => void proceed(confirm)}
+          />
+          <Button
+            title="Voltar"
+            variant="ghost"
+            onPress={() => setConfirm(undefined)}
+          />
+        </>
       ) : (
         <>
           {data && !waiting && (
             <>
-              {start && !plan.canceladaEm && (
-                <Button mode="contained" onPress={() => setConfirm('start')}>
-                  Autorizar pagamento mensal
-                </Button>
+              {start && allowed && (
+                <Button
+                  title="Autorizar pagamento mensal"
+                  onPress={() => setConfirm('start')}
+                />
               )}
-              {data.situacao === 'pendente' && !!data.url && (
-                <Button mode="contained" onPress={() => proceed('resume')}>
-                  Continuar no Mercado Pago
-                </Button>
+              {allowed && data.situacao === 'pendente' && !!data.url && (
+                <Button
+                  title="Continuar no Mercado Pago"
+                  onPress={() => void proceed('resume')}
+                />
               )}
               {!start && data.situacao !== 'cancelando' && (
-                <Button onPress={() => setConfirm('cancel')}>
-                  Cancelar pagamento automático
-                </Button>
+                <Button
+                  title="Cancelar pagamento automático"
+                  variant="secondary"
+                  onPress={() => setConfirm('cancel')}
+                />
               )}
             </>
           )}
-          <Button disabled={waiting} loading={waiting} onPress={refresh}>
-            Atualizar situação
-          </Button>
+          <Button
+            title="Atualizar situação"
+            variant="ghost"
+            loading={waiting}
+            onPress={() => void refresh()}
+          />
         </>
       )}
     </View>

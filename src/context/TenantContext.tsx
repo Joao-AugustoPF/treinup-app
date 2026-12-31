@@ -1,69 +1,73 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { secureStore } from '../utils/secureStore';
 import { request } from '../api/client';
 import type { Membership } from '../api/types';
 import { useAuth } from './AuthContext';
 
-interface TenantContextType {
+type TenantState = {
   activeTenantId: string | null;
   membership: Membership | null;
   isLoading: boolean;
   select: (id: string) => Promise<void>;
+  clearSelection: () => void;
+  inviteRequested: boolean;
+  requestInvite: (value: boolean) => void;
   acceptInvite: (token: string) => Promise<void>;
-}
-const TenantContext = createContext<TenantContextType | null>(null);
+};
+const TenantContext = createContext<TenantState | null>(null);
 const tenantKey = (userId: string) => 'treinopp.academia.' + userId;
 
-export function TenantProvider({ children }: { children: React.ReactNode }) {
+export function TenantProvider({ children }: { children: ReactNode }) {
   const { user, refresh, isLoading: authLoading } = useAuth();
-  const [selected, setSelected] = useState<{
+  const [selection, setSelection] = useState<{
     account: string;
     id: string | null;
   }>();
-  const current = selected?.account === user?.id ? selected : undefined;
+  const [inviteRequested, requestInvite] = useState(false);
+  const current = selection?.account === user?.id ? selection : undefined;
   const membership =
     user?.vinculos.find((v) => String(v.academiaId) === current?.id) ?? null;
-  const activeTenantId = membership ? String(membership.academiaId) : null;
 
   useEffect(() => {
-    if (!user) {
-      setSelected(undefined);
-      return;
-    }
+    if (!user) return;
     if (current && (!current.id || membership)) return;
-    let alive = true;
+    let active = true;
     secureStore
       .get(tenantKey(user.id))
       .then((id) => {
-        if (!alive) return;
+        if (!active) return;
         const saved = user.vinculos.find((v) => String(v.academiaId) === id);
         const initial =
           saved ?? (user.vinculos.length === 1 ? user.vinculos[0] : null);
-        setSelected((previous) =>
-          previous?.account === user.id &&
-          user.vinculos.some((v) => String(v.academiaId) === previous.id)
-            ? previous
-            : {
-                account: user.id,
-                id: initial ? String(initial.academiaId) : null,
-              },
-        );
+        setSelection({
+          account: user.id,
+          id: initial ? String(initial.academiaId) : null,
+        });
       })
       .catch(() => {
-        if (alive) setSelected({ account: user.id, id: null });
+        if (active) setSelection({ account: user.id, id: null });
       });
     return () => {
-      alive = false;
+      active = false;
     };
   }, [user, current, membership]);
 
   async function select(id: string) {
     if (!user?.vinculos.some((v) => String(v.academiaId) === id))
-      throw new Error('Vínculo inválido.');
+      throw new Error('Escolha um vínculo de aluno ativo.');
     await secureStore.set(tenantKey(user.id), id);
-    setSelected({ account: user.id, id });
+    requestInvite(false);
+    setSelection({ account: user.id, id });
   }
-
+  function clearSelection() {
+    if (user) setSelection({ account: user.id, id: null });
+  }
   async function acceptInvite(code: string) {
     if (!user) throw new Error('Entre antes de usar o convite.');
     const token = code.trim();
@@ -73,26 +77,33 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
       );
     await request('/convites/aceitar', { method: 'POST', body: { token } });
     const next = await refresh();
-    if (!next)
+    if (!next || next.id !== user.id)
       throw new Error('Convite aceito. Atualize sua conta para continuar.');
-    const included = next.vinculos.find(
+    const added = next.vinculos.find(
       (v) =>
-        v.alunoId &&
         !user.vinculos.some(
           (old) => old.academiaId === v.academiaId && old.alunoId === v.alunoId,
         ),
     );
-    if (included) {
-      const id = String(included.academiaId);
-      await secureStore.set(tenantKey(next.id), id);
-      setSelected({ account: next.id, id });
-    }
+    if (!added)
+      throw new Error('Convite aceito. Selecione seu espaço para continuar.');
+    const id = String(added.academiaId);
+    await secureStore.set(tenantKey(next.id), id);
+    requestInvite(false);
+    setSelection({ account: next.id, id });
   }
-
-  const isLoading = authLoading || Boolean(user && !current);
   return (
     <TenantContext.Provider
-      value={{ activeTenantId, membership, select, acceptInvite, isLoading }}
+      value={{
+        activeTenantId: membership ? String(membership.academiaId) : null,
+        membership,
+        isLoading: authLoading || !!(user && !current),
+        select,
+        clearSelection,
+        inviteRequested,
+        requestInvite,
+        acceptInvite,
+      }}
     >
       {children}
     </TenantContext.Provider>
@@ -100,8 +111,8 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
 }
 
 export function useTenant() {
-  const context = useContext(TenantContext);
-  if (!context)
-    throw new Error('Use o TenantProvider para selecionar uma academia.');
-  return context;
+  const value = useContext(TenantContext);
+  if (!value)
+    throw new Error('Use o TenantProvider para selecionar um espaço.');
+  return value;
 }

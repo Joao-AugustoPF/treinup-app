@@ -20,21 +20,30 @@ export async function userProfile(
   update?: ProfilePatch,
   signal?: AbortSignal,
 ) {
-  const { academiaId, papeis } = membership;
+  const { academiaId } = membership;
   const profile = await request<Profile>(academyPath(academiaId, '/perfil'), {
     method: update ? 'PATCH' : 'GET',
     body: update,
     signal,
   });
   const address = profile.endereco;
-  const avatar = profile.fotoId
-    ? await mediaUrl(academiaId, profile.fotoId, signal)
-    : null;
+  let avatar: string | null = null;
+  let photoUnavailable = false;
+  if (profile.fotoId) {
+    try {
+      avatar = await mediaUrl(academiaId, profile.fotoId, signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      photoUnavailable = true;
+    }
+  }
   return {
     id: String(profile.usuarioId),
     displayName: profile.nome || user.name,
     email: user.email,
     photoURL: avatar,
+    photoId: profile.fotoId,
+    photoUnavailable,
     phoneNumber: profile.telefone ?? '',
     birthDate: profile.dataNascimento?.split('-').reverse().join('/') ?? '',
     addressStreet: address?.logradouro ?? '',
@@ -43,18 +52,10 @@ export async function userProfile(
     addressCity: address?.cidade ?? '',
     addressState: address?.estado ?? '',
     addressZip: address?.cep ?? '',
-    district: address?.bairro,
+    district: address?.bairro ?? '',
     tenantId: String(academiaId),
-    role: papeis.includes('admin')
-      ? 'OWNER'
-      : papeis.includes('treinador')
-        ? 'TRAINER'
-        : papeis.includes('recepcao')
-          ? 'SUPPORT'
-          : 'USER',
     preferences: profile.preferencias,
     privacy: profile.privacidade,
   };
 }
-
 export type UserProfile = Awaited<ReturnType<typeof userProfile>>;

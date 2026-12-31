@@ -10,7 +10,7 @@ import {
 } from 'expo-auth-session';
 import * as WebBrowser from 'expo-web-browser';
 import { secureStore } from '../utils/secureStore';
-import { browser, clientId, issuer, redirectUri } from './config';
+import { browser, clientId, issuer, redirectUri, webOrigin } from './config';
 
 const prefix = issuer + '/protocol/openid-connect';
 const endpoints = {
@@ -92,7 +92,8 @@ export async function accessToken(rejected?: string) {
   return refreshing;
 }
 
-export async function signIn(register = false) {
+export type LoginMode = 'login' | 'register' | 'recover';
+export async function signIn(mode: LoginMode = 'login') {
   const auth = new AuthRequest({
     clientId,
     redirectUri,
@@ -100,9 +101,16 @@ export async function signIn(register = false) {
     usePKCE: true,
     codeChallengeMethod: CodeChallengeMethod.S256,
     responseType: ResponseType.Code,
-    extraParams: register ? { prompt: 'create' } : {},
   });
-  const result = await auth.promptAsync(endpoints);
+  const action = {
+    login: 'auth',
+    register: 'registrations',
+    recover: 'forgot-credentials',
+  }[mode];
+  const result = await auth.promptAsync({
+    ...endpoints,
+    authorizationEndpoint: prefix + '/' + action,
+  });
   if (result.type === 'cancel' || result.type === 'dismiss') return false;
   if (
     result.type !== 'success' ||
@@ -146,7 +154,7 @@ export async function signOut() {
     await clearSession();
   }
   const callback = browser
-    ? 'http://127.0.0.1:8082/auth/jwt/sign-in/'
+    ? webOrigin + '/auth/jwt/sign-in/'
     : 'treinopp://auth/logout';
   const params = new URLSearchParams({
     client_id: clientId,

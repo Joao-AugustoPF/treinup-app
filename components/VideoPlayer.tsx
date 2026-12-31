@@ -7,7 +7,7 @@ import {
   type ViewStyle,
   View,
 } from 'react-native';
-import { Button, Text } from 'react-native-paper';
+import { AppText, Button, useColors } from '@/src/ui';
 import { mediaUrl } from '@/src/services/files';
 
 type Props = {
@@ -28,7 +28,7 @@ function Playback({
   const player = useVideoPlayer(source);
   const state = useEvent(player, 'statusChange', { status: player.status });
   if (state.status === 'error')
-    return <Button onPress={retry}>Reabrir vídeo</Button>;
+    return <Button title="Reabrir vídeo" onPress={retry} />;
   return (
     <VideoView
       player={player}
@@ -40,32 +40,52 @@ function Playback({
 }
 
 export default function VideoPlayer({ academyId, fileId, style }: Props) {
-  const [source, setSource] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  return (
+    <VideoSource
+      key={academyId + ':' + fileId}
+      academyId={academyId}
+      fileId={fileId}
+      style={style}
+    />
+  );
+}
+
+function VideoSource({ academyId, fileId, style }: Props) {
+  const colors = useColors();
+  const [result, setResult] = useState<
+    { source: string } | { failed: true } | null
+  >(null);
   const [attempt, setAttempt] = useState(0);
-  const retry = () => setAttempt((v) => v + 1);
+  const retry = () => {
+    setResult(null);
+    setAttempt((v) => v + 1);
+  };
   useEffect(() => {
     const controller = new AbortController();
-    setSource(undefined);
-    setFailed(false);
     mediaUrl(academyId, fileId, controller.signal)
       .then((url) => {
-        if (!controller.signal.aborted) setSource(url);
+        if (!controller.signal.aborted) setResult({ source: url });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
+        if (!controller.signal.aborted) setResult({ failed: true });
       });
     return () => controller.abort();
   }, [academyId, fileId, attempt]);
-
-  if (failed)
+  if (result && 'failed' in result)
     return (
-      <View>
-        <Text>Não foi possível carregar o vídeo.</Text>
-        <Button onPress={retry}>Tentar novamente</Button>
+      <View style={{ gap: 8 }}>
+        <AppText color={colors.danger}>
+          Não foi possível carregar o vídeo.
+        </AppText>
+        <Button title="Tentar novamente" onPress={retry} />
       </View>
     );
-  if (!source)
-    return <ActivityIndicator accessibilityLabel="Carregando vídeo" />;
-  return <Playback source={source} retry={retry} style={style} />;
+  if (!result)
+    return (
+      <ActivityIndicator
+        color={colors.primary}
+        accessibilityLabel="Carregando vídeo"
+      />
+    );
+  return <Playback source={result.source} retry={retry} style={style} />;
 }

@@ -29,6 +29,10 @@ export const issuer = endpoint(
 );
 export const browser = Platform.OS === 'web';
 export const clientId = browser ? 'treinopp-web' : 'treinopp-app';
+export const webOrigin =
+  browser && typeof window !== 'undefined'
+    ? window.location.origin
+    : 'http://127.0.0.1:8082';
 export const redirectUri = browser
-  ? 'http://127.0.0.1:8082/api/auth/callback/'
+  ? webOrigin + '/api/auth/callback/'
   : 'treinopp://auth/callback';

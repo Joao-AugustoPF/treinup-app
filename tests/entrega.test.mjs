@@ -5,6 +5,17 @@ import configure from '../app.config.js';
 
 const build = () => configure({ config: { android: {}, plugins: [] } });
 
+test('o pacote de produção aponta para a API e o realm públicos do piloto', () => {
+  const { production, preview } = JSON.parse(
+    readFileSync('eas.json', 'utf8'),
+  ).build;
+  assert.deepEqual(production.env, {
+    EXPO_PUBLIC_TREINOPP_API: 'https://api.treinopp.com',
+    EXPO_PUBLIC_TREINOPP_ISSUER: 'https://login.treinopp.com/realms/treinopp',
+  });
+  assert.equal(preview.environment, 'preview');
+});
+
 test('o perfil de produção exige servidores HTTPS sem dados de acesso na URL', (t) => {
   const original = { ...process.env };
   t.after(() => {
@@ -20,6 +31,9 @@ test('o perfil de produção exige servidores HTTPS sem dados de acesso na URL',
     '',
     'http://127.0.0.1',
     'https://localhost',
+    'https://127.0.0.2',
+    'https://api.treinopp.test',
+    'https://api.example.org/v1',
     'https://a@api.example.org',
     'https://api.example.org?x=1',
     'URL',
@@ -36,6 +50,42 @@ test('o perfil de produção exige servidores HTTPS sem dados de acesso na URL',
     ([nome]) => nome === 'expo-build-properties',
   );
   assert.equal(props[1].android.usesCleartextTraffic, false);
+  process.env.EAS_BUILD_PROFILE = 'preview';
+  process.env.EXPO_PUBLIC_TREINOPP_ISSUER = 'https://login.example.org';
+  assert.throws(build, /EXPO_PUBLIC_TREINOPP_ISSUER/);
+  delete process.env.EXPO_PUBLIC_TREINOPP_API;
+  assert.throws(build, /EXPO_PUBLIC_TREINOPP_API/);
+});
+
+test('a distribuição dispensa sobreposição e preserva as restrições do app', (t) => {
+  const original = { ...process.env };
+  t.after(() => {
+    process.env = original;
+  });
+  delete process.env.TREINOPP_LOCAL;
+  process.env.EXPO_PUBLIC_TREINOPP_API = 'https://api.example.org';
+  process.env.EXPO_PUBLIC_TREINOPP_ISSUER =
+    'https://login.example.org/realms/treinopp';
+  const config = JSON.parse(readFileSync('app.json', 'utf8')).expo;
+  for (const profile of ['preview', 'production']) {
+    process.env.EAS_BUILD_PROFILE = profile;
+    const android = configure({ config }).android;
+    for (const name of [
+      'SYSTEM_ALERT_WINDOW',
+      'RECORD_AUDIO',
+      'WRITE_EXTERNAL_STORAGE',
+    ]) {
+      assert.ok(
+        android.blockedPermissions.includes('android.permission.' + name),
+      );
+    }
+    assert.ok(android.permissions.includes('android.permission.CAMERA'));
+  }
+  process.env.EAS_BUILD_PROFILE = 'development';
+  assert.deepEqual(
+    configure({ config }).android.blockedPermissions,
+    config.android.blockedPermissions,
+  );
 });
 
 test('aplicativo e dependências sem o SDK anterior', () => {

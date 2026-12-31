@@ -22,7 +22,7 @@ export async function recordMeasurement(
   value: number,
 ) {
   const unidade = METRIC_UNITS[type];
-  if (!Number.isFinite(value) || value < 0 || (unidade === '%' && value > 100))
+  if (!Number.isFinite(value) || value <= 0 || (unidade === '%' && value > 100))
     throw new Error('Valor inválido.');
   await request(route(academy, student), {
     method: 'POST',

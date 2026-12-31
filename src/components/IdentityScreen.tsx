@@ -1,159 +1,269 @@
-import { LinearGradient } from 'expo-linear-gradient';
-import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
-import { StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Button, IconButton, Text } from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { useRef, useState } from 'react';
+import {
+  Image,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import type { LoginMode } from '../api/session';
 import { useAuth } from '../context/AuthContext';
+import { useTenant } from '../context/TenantContext';
+import { AppText, Brand, Button } from '../ui';
 
-export function IdentityScreen({ register = false }: { register?: boolean }) {
-  const { user, login, error: sessionError } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  if (user) return <Redirect href="/" />;
+const ink = '#061321';
+const white = '#FFFFFF';
 
-  async function enter() {
-    setLoading(true);
-    setError('');
-    try {
-      await login(register);
-    } catch {
-      setError(
-        'Não foi possível abrir sua conta. Confira a conexão e tente novamente.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
+function TrainingPhoto({ landscape = false }: { landscape?: boolean }) {
+  const { width, height } = useWindowDimensions();
   return (
-    <View style={styles.container}>
-      <LinearGradient
-        colors={['#FF1493', '#C71585', '#800080']}
-        style={styles.gradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+    <View
+      aria-hidden
+      pointerEvents="none"
+      style={[styles.backdrop, landscape && styles.sidePhoto]}
+    >
+      <Image
+        source={require('@/assets/images/gym.jpg')}
+        resizeMode="cover"
+        style={[
+          styles.photo,
+          !landscape && { minHeight: Math.min(width * 1.32, height * 0.78) },
+        ]}
+      />
+      <Svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        style={StyleSheet.absoluteFill}
       >
-        <SafeAreaView style={styles.safeArea}>
-          <View style={styles.content}>
-            <View style={styles.header}>
-              <IconButton
-                icon="arrow-left"
-                accessibilityLabel="Voltar"
-                iconColor="white"
-                size={24}
-                onPress={() => router.replace('/')}
-                style={styles.backButton}
-              />
-              <Text variant="headlineLarge" style={styles.title}>
-                {register ? 'Crie sua conta' : 'Bem-vindo,'}
-              </Text>
-              <Text variant="headlineSmall" style={styles.subtitle}>
-                {register ? 'Seu treino começa aqui.' : 'Vamos ficar em forma!'}
-              </Text>
-            </View>
-            <View style={styles.form}>
-              <Text variant="bodyLarge" style={styles.subtitle}>
-                {register
-                  ? 'Confirme seu e-mail no navegador. Depois, use o convite da academia ou do personal para acessar suas aulas.'
-                  : 'Continue no navegador para entrar. Se esqueceu a senha, use a opção de recuperação na tela de login.'}
-              </Text>
-              {!!(sessionError || error) && (
-                <Text accessibilityRole="alert" style={styles.error}>
-                  {sessionError || error}
-                </Text>
-              )}
-              <Button
-                mode="contained"
-                onPress={enter}
-                loading={loading}
-                disabled={loading}
-                style={styles.loginButton}
-                labelStyle={styles.loginButtonText}
-                buttonColor="white"
-              >
-                {register ? 'Cadastrar' : 'Entrar'}
-              </Button>
-            </View>
-            <View style={styles.footer}>
-              <Text style={styles.footerText}>
-                {register ? 'Já tem uma conta? ' : 'Não tem uma conta? '}
-              </Text>
-              <TouchableOpacity
-                accessibilityRole="link"
-                onPress={() =>
-                  router.replace(register ? '/login' : '/register')
-                }
-              >
-                <Text style={styles.signUpText}>
-                  {register ? 'Entrar' : 'Cadastrar'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </SafeAreaView>
-      </LinearGradient>
+        <Defs>
+          <LinearGradient
+            id="shade"
+            x1={landscape ? '100%' : '0%'}
+            y1="0%"
+            x2="0%"
+            y2={landscape ? '0%' : '100%'}
+          >
+            <Stop offset="0%" stopColor={ink} stopOpacity={0.83} />
+            <Stop offset="29%" stopColor={ink} stopOpacity={0.04} />
+            <Stop offset="48%" stopColor={ink} stopOpacity={0.08} />
+            <Stop offset="70%" stopColor={ink} stopOpacity={0.74} />
+            <Stop offset="95%" stopColor={ink} />
+          </LinearGradient>
+          <LinearGradient id="light" x1="100%" y1="0%" x2="50%" y2="62%">
+            <Stop offset="0%" stopColor="#0785FF" stopOpacity={0.35} />
+            <Stop offset="100%" stopColor="#0785FF" stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={100} height={100} fill="url(#light)" />
+        <Rect width={100} height={100} fill="url(#shade)" />
+      </Svg>
     </View>
   );
 }
+
+export function IdentityScreen({ register = false }: { register?: boolean }) {
+  const { login, refresh, error: sessionError } = useAuth();
+  const { requestInvite } = useTenant();
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const landscape = width >= 660 && width > height;
+  const compact = height < 700 || width < 355;
+  const gutter = width >= 600 ? width * 0.085 : width < 370 ? 20 : 28;
+  const bottomSpace = landscape && !compact ? height * 0.19 : compact ? 8 : 20;
+  const column = {
+    marginLeft: gutter + insets.left,
+    marginRight: gutter + insets.right,
+    maxWidth: landscape ? Math.min(410, width * 0.38) : 480,
+  };
+  const [busy, setBusy] = useState<LoginMode | 'invite' | null>(null);
+  const active = useRef(false);
+  const [error, setError] = useState('');
+  async function enter(mode: LoginMode | 'invite') {
+    if (active.current) return;
+    active.current = true;
+    setBusy(mode);
+    setError('');
+    requestInvite(mode === 'invite');
+    try {
+      if (!(await login(mode === 'invite' ? 'login' : mode)))
+        requestInvite(false);
+    } catch {
+      requestInvite(false);
+      setError(
+        'Não foi possível entrar. Confira sua conexão e tente novamente.',
+      );
+    } finally {
+      active.current = false;
+      setBusy(null);
+    }
+  }
+  const first = register ? 'register' : 'login';
+  const second = register ? 'login' : 'register';
+  const titleSize = compact ? 36 : 44;
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      contentInsetAdjustmentBehavior="never"
+      showsVerticalScrollIndicator={false}
+    >
+      <StatusBar style="light" />
+      {landscape && <TrainingPhoto landscape />}
+      <View style={styles.hero}>
+        {!landscape && <TrainingPhoto />}
+        <View
+          style={[
+            column,
+            styles.intro,
+            { paddingTop: insets.top + (compact ? 14 : 24) },
+          ]}
+        >
+          <Brand large inverse />
+          <View style={{ marginTop: landscape ? 38 : compact ? 102 : 165 }}>
+            <View style={styles.eyebrow}>
+              <View style={styles.dash} />
+              <AppText
+                color="#8FD3FF"
+                weight="bold"
+                size={11}
+                style={styles.label}
+              >
+                ÁREA DO ALUNO
+              </AppText>
+            </View>
+            <AppText
+              accessibilityRole="header"
+              color={white}
+              weight="extra"
+              size={titleSize}
+              style={{ letterSpacing: -1.6, lineHeight: titleSize + 4 }}
+            >
+              {register ? 'Crie sua conta' : 'Seu treino\ncomeça aqui'}
+              <AppText
+                color="#2FABFF"
+                weight="extra"
+                size={titleSize}
+                style={{ lineHeight: titleSize + 4 }}
+              >
+                .
+              </AppText>
+            </AppText>
+          </View>
+        </View>
+      </View>
+      <View
+        style={[
+          column,
+          styles.actions,
+          {
+            paddingTop: compact ? 18 : 28,
+            paddingBottom: insets.bottom + bottomSpace,
+          },
+        ]}
+      >
+        {!!(error || sessionError) && (
+          <View style={styles.notice}>
+            <AppText
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              color="#FFD7D8"
+            >
+              {error || sessionError}
+            </AppText>
+            {sessionError && (
+              <Button
+                title="Tentar reconectar"
+                foreground={white}
+                variant="ghost"
+                disabled={!!busy}
+                onPress={refresh}
+              />
+            )}
+          </View>
+        )}
+        <Button
+          title={register ? 'Criar conta' : 'Entrar'}
+          onPress={() => enter(first)}
+          icon="solar:arrow-right-linear"
+          loading={busy === first}
+          disabled={!!busy}
+          style={[styles.action, styles.primary]}
+        />
+        <Button
+          title={register ? 'Entrar' : 'Criar conta'}
+          variant="secondary"
+          foreground={white}
+          onPress={() => enter(second)}
+          loading={busy === second}
+          disabled={!!busy}
+          style={[styles.action, styles.secondary]}
+        />
+        <View style={styles.links}>
+          <Button
+            title="Usar convite"
+            accessibilityHint="Entre para usar o convite da academia ou do personal."
+            variant="ghost"
+            icon="solar:letter-bold-duotone"
+            foreground="#8FD3FF"
+            disabled={!!busy}
+            loading={busy === 'invite'}
+            onPress={() => enter('invite')}
+          />
+          <Button
+            title="Esqueci minha senha"
+            variant="ghost"
+            foreground="#CED9E6"
+            disabled={!!busy}
+            loading={busy === 'recover'}
+            onPress={() => enter('recover')}
+          />
+        </View>
+      </View>
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  gradient: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  content: {
-    flex: 1,
-    padding: 24,
+  screen: { backgroundColor: ink },
+  content: { flexGrow: 1 },
+  hero: { flexGrow: 1 },
+  intro: {
+    flexGrow: 1,
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    paddingTop: StatusBar.currentHeight || 20,
   },
-  header: {
-    marginTop: 20,
-    marginBottom: 30,
-  },
-  backButton: {
-    marginLeft: -8,
-    marginBottom: 8,
-  },
-  title: {
-    color: 'white',
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    color: 'white',
-  },
-  form: {
-    marginBottom: 20,
-  },
-  error: {
-    color: '#FFCDD2',
-    marginBottom: 8,
-  },
-  loginButton: {
-    backgroundColor: 'white',
-    borderRadius: 30,
-    paddingVertical: 4,
-    marginTop: 12,
-  },
-  loginButtonText: {
-    color: '#FF1493',
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  footer: {
+  backdrop: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  sidePhoto: { left: '35%' },
+  photo: { position: 'absolute', top: 0, width: '100%', height: '100%' },
+  eyebrow: {
     flexDirection: 'row',
-    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
   },
-  footerText: {
-    color: 'white',
+  dash: { width: 26, height: 3, borderRadius: 2, backgroundColor: '#26A9FF' },
+  label: { letterSpacing: 1.7, flexShrink: 1 },
+  actions: { gap: 12 },
+  action: { minHeight: 56, borderRadius: 16 },
+  primary: { backgroundColor: '#0966DE', flexDirection: 'row-reverse' },
+  secondary: { borderColor: '#405369', backgroundColor: '#142538' },
+  links: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-evenly',
+    alignItems: 'center',
+    paddingTop: 6,
+    columnGap: 5,
   },
-  signUpText: {
-    color: 'white',
-    fontWeight: 'bold',
-    textDecorationLine: 'underline',
+  notice: {
+    backgroundColor: '#412334',
+    padding: 14,
+    borderRadius: 14,
+    gap: 6,
   },
 });

@@ -33,6 +33,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/exclusao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consultar o pedido de exclusão da própria conta */
+        get: operations["consultarExclusao"];
+        put?: never;
+        /** Solicitar revisão manual ou cancelar o protocolo de exclusão */
+        post: operations["alterarExclusao"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me": {
         parameters: {
             query?: never;
@@ -192,6 +210,115 @@ export interface paths {
         put?: never;
         /** registrarAcompanhamento */
         post: operations["registrarAcompanhamento"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/aulas/series": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Criar série semanal */
+        post: operations["criarSerieAulas"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/series-aulas/{serieId}/proximas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                serieId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Cancelar aulas futuras da série */
+        delete: operations["cancelarProximasAulasSerie"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/aulas/{aulaId}/espera": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+            };
+            cookie?: never;
+        };
+        /** Consultar fila da aula */
+        get: operations["listarEsperaAula"];
+        put?: never;
+        /** Entrar na fila da aula cheia */
+        post: operations["entrarEsperaAula"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/aulas/{aulaId}/espera/{esperaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+                esperaId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Sair da fila da aula */
+        delete: operations["sairEsperaAula"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/aulas/{aulaId}/serie": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+            };
+            cookie?: never;
+        };
+        /** Consultar série da aula */
+        get: operations["obterSerieDaAula"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -894,7 +1021,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Criar academia com o solicitante como administrador */
+        /** Criar um espaço com liberação manual para a conta e o tipo selecionado */
         post: operations["criarAcademia"];
         delete?: never;
         options?: never;
@@ -1196,6 +1323,109 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["cancelarDespesa"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/central/alunos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Consultar a carteira de alunos permitida e os retornos */
+        get: operations["carteiraCentral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/central/auditoria": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Consultar ações da equipe no mês local */
+        get: operations["auditoriaCentral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/central/relatorios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Consultar indicadores do mês por unidade autorizada */
+        get: operations["relatorioCentral"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/central/redes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Listar redes particulares e unidades administradas */
+        get: operations["redesCentral"];
+        put?: never;
+        /** Agrupar unidades para consolidação */
+        post: operations["criarRedeCentral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/central/redes/{redeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                redeId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Alterar o agrupamento de unidades */
+        put: operations["alterarRedeCentral"];
+        post?: never;
+        /** Desfazer o agrupamento sem excluir unidades */
+        delete: operations["removerRedeCentral"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1533,6 +1763,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/academias/{id}/historico/alunos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Buscar alunos autorizados para histórico */
+        get: operations["listarAlunosHistorico"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/alunos/{alunoId}/historico": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                alunoId: components["parameters"]["alunoId"];
+            };
+            cookie?: never;
+        };
+        /** Consultar avaliações e triagens consentidas */
+        get: operations["consultarHistoricoAluno"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/academias/{id}/ia/configuracao": {
         parameters: {
             query?: never;
@@ -1554,6 +1826,261 @@ export interface paths {
          */
         put: operations["alterarConfiguracaoIA"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/produtos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Listar produtos e saldos */
+        get: operations["listarProdutosLoja"];
+        put?: never;
+        /** Cadastrar produto */
+        post: operations["criarProdutoLoja"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/produtos/{produtoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                produtoId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Alterar nome e preço */
+        put: operations["alterarProdutoLoja"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/produtos/{produtoId}/movimentacoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                produtoId: number;
+            };
+            cookie?: never;
+        };
+        /** Listar movimentações */
+        get: operations["listarMovimentosLoja"];
+        put?: never;
+        /** Registrar ajuste de estoque */
+        post: operations["ajustarEstoqueLoja"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/vendas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Listar vendas */
+        get: operations["listarVendasLoja"];
+        put?: never;
+        /** Registrar venda de produto */
+        post: operations["registrarVendaLoja"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/vendas/{vendaId}/estorno": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                vendaId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Estornar venda e repor estoque */
+        post: operations["estornarVendaLoja"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comissoes/configuracao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Consultar percentuais de comissão */
+        get: operations["consultarConfiguracaoComissoesLoja"];
+        /** Configurar percentuais de comissão */
+        put: operations["configurarComissoesLoja"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comissoes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Listar comissões e totais por pessoa */
+        get: operations["listarComissoesLoja"];
+        put?: never;
+        /** Atribuir comissão a recebimento existente */
+        post: operations["atribuirComissoesLoja"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comissoes/{comissaoId}/acerto": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                comissaoId: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirmar acerto interno */
+        post: operations["acertarComissaoLoja"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/recebimentos-comissionaveis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Listar pagamentos ativos de mensalidades */
+        get: operations["listarRecebimentosComissionaveis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/matriculas/regras": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Consultar as regras de matrícula da unidade */
+        get: operations["consultarRegrasMatricula"];
+        /** Configurar permissões e limites de matrícula */
+        put: operations["salvarRegrasMatricula"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/assinaturas/{assinaturaId}/movimentos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                assinaturaId: components["parameters"]["assinaturaId"];
+            };
+            cookie?: never;
+        };
+        /** Listar as alterações desta matrícula */
+        get: operations["historicoMatricula"];
+        put?: never;
+        /** Confirmar a alteração da matrícula com a revisão da prévia */
+        post: operations["alterarMatricula"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/assinaturas/{assinaturaId}/movimentos/previsao": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                assinaturaId: components["parameters"]["assinaturaId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revisar o efeito sobre a vigência e os vencimentos */
+        post: operations["preverMatricula"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1801,7 +2328,10 @@ export interface paths {
         /** Consultar publicações visíveis da academia, paginadas a partir de zero */
         get: operations["listarPublicacoes"];
         put?: never;
-        /** Publicar como administrador ou treinador; texto ou mídia local obrigatórios. notificar solicita notificação aos seguidores. */
+        /**
+         * Publicar como administrador ou treinador
+         * @description Requer texto ou mídia local. O campo notificar solicita notificação aos seguidores. Quando falta o nome no perfil do espaço, retorna 409 com o código perfil_sem_nome antes de criar a publicação.
+         */
         post: operations["criarPublicacao"];
         delete?: never;
         options?: never;
@@ -2278,6 +2808,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/academias/{id}/minha-triagem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Consultar a etapa da triagem do aluno autenticado */
+        get: operations["consultarMinhaTriagem"];
+        put?: never;
+        /** Registrar uma resposta do aluno autenticado no aplicativo */
+        post: operations["responderMinhaTriagem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/academias/{id}/whatsapp": {
         parameters: {
             query?: never;
@@ -2397,7 +2948,26 @@ export interface components {
             /** Format: int64 */
             treinadorId?: number;
         };
+        PedidoExclusao: {
+            /** @enum {string} */
+            estado: "sem_pedido" | "pendente";
+            /** Format: int64 */
+            protocolo?: number;
+            /** Format: date-time */
+            solicitadoEm?: string;
+        };
+        AcaoExclusao: {
+            /** @enum {string} */
+            acao: "solicitar" | "cancelar";
+            /**
+             * Format: int64
+             * @description Obrigatório para cancelar. Deve identificar o pedido pendente da conta.
+             */
+            protocolo?: number;
+        };
         Conta: {
+            /** @description Tipos de espaço que a conta está autorizada a criar uma vez. */
+            liberacoes?: ("academia" | "personal")[];
             /** Format: int64 */
             id: number;
             vinculos: components["schemas"]["Vinculo"][];
@@ -2491,6 +3061,33 @@ export interface components {
             /** Format: int64 */
             pageSize: number;
             /** Format: int64 */
+            total: number;
+        };
+        NovaSerieAulas: {
+            aula: components["schemas"]["NovaAula"];
+            quantidade: number;
+        };
+        SerieAulasCriada: {
+            /** Format: int64 */
+            id: number;
+            aulas: number[];
+        };
+        EntradaEsperaAula: {
+            /** Format: int64 */
+            alunoId?: number;
+        };
+        EsperaAula: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            alunoId: number;
+            nomeAluno: string;
+            ordem: number;
+            /** @enum {string} */
+            status: "aguardando" | "promovido" | "saiu" | "cancelada";
+        };
+        PaginaEsperaAula: {
+            items: components["schemas"]["EsperaAula"][];
             total: number;
         };
         NovaAula: {
@@ -3175,6 +3772,113 @@ export interface components {
             /** Format: int64 */
             id: number;
         };
+        CentralAluno: {
+            /** Format: int64 */
+            id: number;
+            nome: string;
+            /** @enum {string} */
+            status: "ativo" | "inativo" | "pendente" | "bloqueado";
+            treinoId: number | null;
+            /** @description O aluno já concluiu um treino nesta academia, mesmo que tenha outro ativo. */
+            temTreinoConcluido: boolean;
+            treino: string | null;
+            retornoEm: string | null;
+            retornar: boolean;
+            ultimaAtividade: string | null;
+            /** Format: int64 */
+            diasSemAtividade: number;
+            /** Format: int64 */
+            seriesFeitas: number;
+            /** Format: int64 */
+            seriesPrevistas: number;
+        };
+        CentralCarteira: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            todos: number;
+            /** Format: int64 */
+            retornos: number;
+            /**
+             * Format: int64
+             * @description Alunos ativos sem treino em aberto, inclusive quem já concluiu uma ficha.
+             */
+            semTreino: number;
+            /** Format: int64 */
+            inativos: number;
+            items: components["schemas"]["CentralAluno"][];
+        };
+        CentralAcao: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            autorId: number;
+            autor: string | null;
+            /** @enum {string} */
+            papel: "admin" | "treinador" | "recepcao";
+            /** @enum {string} */
+            metodo: "POST" | "PUT" | "PATCH" | "DELETE";
+            rota: string;
+            recursoId: number | null;
+            /** Format: date-time */
+            registradaEm: string;
+        };
+        CentralAuditoria: {
+            /** Format: int64 */
+            total: number;
+            items: components["schemas"]["CentralAcao"][];
+        };
+        CentralUnidade: {
+            /** Format: int64 */
+            id: number;
+            nome: string;
+        };
+        CentralRede: {
+            /** Format: int64 */
+            id: number;
+            nome: string;
+            unidades: number[];
+        };
+        CentralRedes: {
+            unidades: components["schemas"]["CentralUnidade"][];
+            redes: components["schemas"]["CentralRede"][];
+        };
+        CentralEntradaRede: {
+            nome: string;
+            unidades: number[];
+        };
+        CentralRedeSalva: {
+            /** Format: int64 */
+            id: number;
+        };
+        CentralIndicadores: {
+            /** Format: int64 */
+            id: number;
+            nome: string;
+            /** Format: int64 */
+            mensalidadesCentavos: number;
+            /** Format: int64 */
+            vendasCentavos: number;
+            /** Format: int64 */
+            base: number;
+            /** Format: int64 */
+            retidos: number;
+            /** Format: int64 */
+            vencidas: number;
+            /** Format: int64 */
+            emAtraso: number;
+            /** Format: int64 */
+            atrasoCentavos: number;
+            /** Format: int64 */
+            reservas: number;
+            /** Format: int64 */
+            vagas: number;
+            /** Format: int64 */
+            aulas: number;
+        };
+        CentralRelatorio: {
+            unidades: components["schemas"]["CentralIndicadores"][];
+        };
         NovoPlano: {
             nome: string;
             /** Format: int64 */
@@ -3276,6 +3980,19 @@ export interface components {
             duracaoMeses: number;
             condicoes: string;
             ativa: boolean;
+            /** @enum {string} */
+            pausa?: "trancar" | "congelar";
+            /** Format: date */
+            retorno?: string;
+            /** @enum {string} */
+            encerramento?: "transferir" | "trocar";
+            /** Format: date */
+            encerradaDesde?: string;
+            /**
+             * Format: date
+             * @description Próximo vencimento ainda não emitido, no fuso da unidade.
+             */
+            proximoVencimento?: string;
             /** Format: date-time */
             canceladaEm?: string;
         };
@@ -3374,6 +4091,47 @@ export interface components {
             /** @description XML autorizado em base64. */
             xml: string;
         };
+        HistoricoAluno: {
+            /** Format: int64 */
+            id: number;
+            nome: string;
+        };
+        HistoricoAlunosPagina: {
+            items: components["schemas"]["HistoricoAluno"][];
+            total: number;
+        };
+        HistoricoMetrica: {
+            tipo: string;
+            valor: number;
+            unidade: string;
+        };
+        HistoricoResposta: {
+            campo: string;
+            resposta: string;
+        };
+        HistoricoPonto: {
+            regiao: string;
+            local: string;
+            lado: string;
+            sensacao: string;
+            intensidade: string;
+            momento: string;
+        };
+        HistoricoRegistro: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            tipo: "avaliacao" | "triagem";
+            /** Format: date-time */
+            data: string;
+            metricas: components["schemas"]["HistoricoMetrica"][];
+            respostas: components["schemas"]["HistoricoResposta"][];
+            pontos: components["schemas"]["HistoricoPonto"][];
+        };
+        HistoricoPagina: {
+            items: components["schemas"]["HistoricoRegistro"][];
+            total: number;
+        };
         EntradaConfiguracaoIA: {
             /** @enum {string} */
             provedor: "openai" | "anthropic";
@@ -3393,6 +4151,240 @@ export interface components {
             /** @description O espaço participa da liberação gradual, independentemente da ativação e das credenciais. */
             respostasElegiveis: boolean;
             respostasLiberadas: boolean;
+        };
+        ProdutoLojaEntrada: {
+            nome: string;
+            /** Format: int64 */
+            precoCentavos: number;
+        };
+        ProdutoLoja: {
+            /** Format: int64 */
+            id: number;
+            nome: string;
+            /** Format: int64 */
+            precoCentavos: number;
+            /** Format: int64 */
+            saldo: number;
+        };
+        AjusteLojaEntrada: {
+            /** Format: int64 */
+            variacao: number;
+            motivo: string;
+        };
+        MovimentoLoja: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            variacao: number;
+            motivo: string;
+            /** @enum {string} */
+            tipo: "ajuste" | "venda" | "estorno";
+            vendaId: number | null;
+            /** Format: date-time */
+            criadaEm: string;
+        };
+        VendaLojaEntrada: {
+            /** Format: int64 */
+            produtoId: number;
+            /** Format: int64 */
+            quantidade: number;
+            /** Format: int64 */
+            vendedorId: number;
+            treinadorId?: number | null;
+        };
+        VendaLoja: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            produtoId: number;
+            produtoNome: string;
+            /** Format: int64 */
+            vendedorId: number;
+            treinadorId: number | null;
+            /** Format: int64 */
+            quantidade: number;
+            /** Format: int64 */
+            unitarioCentavos: number;
+            /** Format: int64 */
+            valorCentavos: number;
+            /** Format: date-time */
+            realizadaEm: string;
+            estornadaEm: string | null;
+            motivoEstorno: string | null;
+        };
+        EstornoLojaEntrada: {
+            motivo: string;
+        };
+        ConfiguracaoComissoesLoja: {
+            /** Format: int64 */
+            vendedorPontos: number;
+            /** Format: int64 */
+            treinadorPontos: number;
+        };
+        ComissaoLojaEntrada: {
+            /** @enum {string} */
+            tipo: "venda" | "pagamento";
+            /** Format: int64 */
+            origemId: number;
+            vendedorId?: number | null;
+            treinadorId?: number | null;
+        };
+        ComissaoLoja: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            tipo: "venda" | "pagamento";
+            /** Format: int64 */
+            origemId: number;
+            /** @enum {string} */
+            pessoaTipo: "vendedor" | "treinador";
+            /** Format: int64 */
+            pessoaId: number;
+            /** Format: int64 */
+            pontos: number;
+            /** Format: int64 */
+            baseCentavos: number;
+            /** Format: int64 */
+            valorCentavos: number;
+            /** Format: date-time */
+            realizadaEm: string;
+            /** @enum {string} */
+            status: "pendente" | "acertada" | "estornada";
+            acertadaEm: string | null;
+        };
+        TotalComissaoLoja: {
+            /** @enum {string} */
+            pessoaTipo: "vendedor" | "treinador";
+            /** Format: int64 */
+            pessoaId: number;
+            /** @enum {string} */
+            status: "pendente" | "acertada" | "estornada";
+            /** Format: int64 */
+            valorCentavos: number;
+        };
+        ListaComissoesLoja: {
+            items: components["schemas"]["ComissaoLoja"][];
+            /** Format: int64 */
+            total: number;
+            totais: components["schemas"]["TotalComissaoLoja"][];
+        };
+        AtribuicaoComissoesLoja: {
+            ids: number[];
+        };
+        AcertoComissaoLojaEntrada: {
+            confirmado: boolean;
+        };
+        RecebimentoComissionavel: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            valorCentavos: number;
+            /** Format: date-time */
+            pagoEm: string;
+        };
+        IdentificadorLoja: {
+            /** Format: int64 */
+            id: number;
+        };
+        PaginaProdutosLoja: {
+            items: components["schemas"]["ProdutoLoja"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PaginaMovimentosLoja: {
+            items: components["schemas"]["MovimentoLoja"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PaginaVendasLoja: {
+            items: components["schemas"]["VendaLoja"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PaginaRecebimentosComissionaveis: {
+            items: components["schemas"]["RecebimentoComissionavel"][];
+            /** Format: int64 */
+            total: number;
+        };
+        RegrasMatricula: {
+            trancar: boolean;
+            congelar: boolean;
+            minimoDias: number;
+            maximoDias: number;
+            limitePausas: number;
+            retornoAntecipado: boolean;
+            transferirAluno: boolean;
+            transferirUnidade: boolean;
+            trocarPlano: boolean;
+            manterFimNaTroca: boolean;
+            exigirMotivo: boolean;
+            exigirEmDia: boolean;
+            recepcao: boolean;
+        };
+        PedidoMatricula: {
+            /** @enum {string} */
+            acao: "trancar" | "congelar" | "reativar" | "transferir" | "trocar";
+            /** Format: date */
+            retorno?: string;
+            /** Format: int64 */
+            alunoId?: number;
+            /** Format: int64 */
+            academiaId?: number;
+            /** Format: int64 */
+            planoId?: number;
+            motivo?: string;
+        };
+        ConfirmacaoMatricula: {
+            /** @enum {string} */
+            acao: "trancar" | "congelar" | "reativar" | "transferir" | "trocar";
+            /** Format: date */
+            retorno?: string;
+            /** Format: int64 */
+            alunoId?: number;
+            /** Format: int64 */
+            academiaId?: number;
+            /** Format: int64 */
+            planoId?: number;
+            motivo?: string;
+            revisao: string;
+        };
+        PrevisaoMatricula: {
+            revisao: string;
+            /** Format: date */
+            dia: string;
+            /** Format: date */
+            fim: string;
+            /** Format: int64 */
+            valorCentavos: number;
+            emitidas: number;
+            /** Format: date */
+            proximoVencimento?: string;
+            detalhe: string;
+        };
+        MovimentoMatricula: {
+            /** Format: int64 */
+            id: number;
+            /** @enum {string} */
+            acao: "trancar" | "congelar" | "reativar" | "transferir" | "trocar" | "receber" | "iniciar";
+            /** Format: date-time */
+            registradoEm: string;
+            autor?: string;
+            /** Format: int64 */
+            autorId: number;
+            motivo: string;
+            detalhe: string;
+            /** Format: date */
+            fimAnterior: string;
+            /** Format: date */
+            fim: string;
+            /** Format: date */
+            retorno?: string;
+            /** Format: date */
+            retomada?: string;
+        };
+        PaginaMovimentosMatricula: {
+            items: components["schemas"]["MovimentoMatricula"][];
+            total: number;
         };
         ConexaoMercadoPago: {
             disponivel: boolean;
@@ -3864,7 +4856,7 @@ export interface components {
             pergunta?: components["schemas"]["PerguntaTriagem"];
             idade: number;
             /** @enum {string} */
-            modo?: "presencial" | "link" | "whatsapp";
+            modo?: "presencial" | "link" | "whatsapp" | "app";
             whatsapp: boolean;
             token?: string;
             /** @enum {string} */
@@ -3887,12 +4879,14 @@ export interface components {
             pontos?: components["schemas"]["PontoTriagem"][];
             /** @enum {string} */
             roteiro?: "padrao" | "personalizado";
+            /** @description O aluno pode responder a uma nova triagem no app. */
+            aplicativo?: boolean;
         };
         AcaoTriagem: {
             /** @enum {string} */
             acao: "iniciar" | "responder" | "cancelar";
             /** @enum {string} */
-            modo?: "presencial" | "link" | "whatsapp";
+            modo?: "presencial" | "link" | "whatsapp" | "app";
             versao: number;
             pergunta?: string;
             opcao?: string;
@@ -3927,6 +4921,15 @@ export interface components {
             sensacao: string;
             intensidade: string;
             momento: string;
+        };
+        RespostaTriagemApp: {
+            versao: number;
+            pergunta: string;
+            opcao: string;
+            /** @enum {string} */
+            lado?: "esquerdo" | "direito" | "ambos" | "centro";
+            /** @enum {string} */
+            figura?: "masculino" | "feminino";
         };
         CanalWhatsApp: {
             disponivel: boolean;
@@ -4134,6 +5137,55 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    consultarExclusao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Situação atual do pedido. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoExclusao"];
+                };
+            };
+            401: components["responses"]["Erro401"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    alterarExclusao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcaoExclusao"];
+            };
+        };
+        responses: {
+            /** @description Situação atual do pedido. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PedidoExclusao"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            500: components["responses"]["Erro500"];
         };
     };
     minhaConta: {
@@ -4418,6 +5470,213 @@ export interface operations {
             403: components["responses"]["Erro403"];
             404: components["responses"]["Erro404"];
             409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    criarSerieAulas: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovaSerieAulas"];
+            };
+        };
+        responses: {
+            /** @description Solicitação repetida sem novo efeito. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerieAulasCriada"];
+                };
+            };
+            /** @description Operação concluída. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerieAulasCriada"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    cancelarProximasAulasSerie: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                serieId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarEsperaAula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaEsperaAula"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    entrarEsperaAula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EntradaEsperaAula"];
+            };
+        };
+        responses: {
+            /** @description Solicitação repetida sem novo efeito. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identificador"];
+                };
+            };
+            /** @description Operação concluída. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identificador"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    sairEsperaAula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+                esperaId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    obterSerieDaAula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                aulaId: components["parameters"]["aulaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Série encontrada. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SerieAulasCriada"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
             500: components["responses"]["Erro500"];
         };
     };
@@ -6308,6 +7567,7 @@ export interface operations {
             };
             400: components["responses"]["Erro400"];
             401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
             500: components["responses"]["Erro500"];
         };
     };
@@ -7104,6 +8364,234 @@ export interface operations {
             500: components["responses"]["Erro500"];
         };
     };
+    carteiraCentral: {
+        parameters: {
+            query?: {
+                filtro?: "todos" | "retornos" | "inativos" | "semTreino";
+                q?: string;
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consultar a carteira de alunos permitida e os retornos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralCarteira"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    auditoriaCentral: {
+        parameters: {
+            query: {
+                mes: string;
+                autorId?: number;
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consultar ações da equipe no mês local */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralAuditoria"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    relatorioCentral: {
+        parameters: {
+            query: {
+                mes: string;
+                redeId?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consultar indicadores do mês por unidade autorizada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralRelatorio"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    redesCentral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar redes particulares e unidades administradas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralRedes"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    criarRedeCentral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CentralEntradaRede"];
+            };
+        };
+        responses: {
+            /** @description Agrupar unidades para consolidação */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralRedeSalva"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    alterarRedeCentral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                redeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CentralEntradaRede"];
+            };
+        };
+        responses: {
+            /** @description Alterar o agrupamento de unidades */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CentralRedeSalva"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    removerRedeCentral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                redeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Desfazer o agrupamento sem excluir unidades */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
     listarPlanos: {
         parameters: {
             query?: {
@@ -7757,6 +9245,76 @@ export interface operations {
             };
         };
     };
+    listarAlunosHistorico: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+                q?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consulta concluída. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricoAlunosPagina"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    consultarHistoricoAluno: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+                tipo?: "avaliacao" | "triagem";
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                alunoId: components["parameters"]["alunoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consulta concluída. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HistoricoPagina"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            500: components["responses"]["Erro500"];
+        };
+    };
     consultarConfiguracaoIA: {
         parameters: {
             query?: never;
@@ -7822,6 +9380,673 @@ export interface operations {
                     "application/json": components["schemas"]["Erro"];
                 };
             };
+        };
+    };
+    listarProdutosLoja: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+                /** @description Trecho literal do nome. */
+                q?: components["parameters"]["q"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar produtos e saldos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaProdutosLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    criarProdutoLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProdutoLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Cadastrar produto */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    alterarProdutoLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                produtoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProdutoLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Alterar nome e preço */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarMovimentosLoja: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                produtoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar movimentações */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaMovimentosLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    ajustarEstoqueLoja: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                produtoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AjusteLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Registrar ajuste de estoque */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            /** @description Registrar ajuste de estoque */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarVendasLoja: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar vendas */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaVendasLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    registrarVendaLoja: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VendaLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Registrar venda de produto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            /** @description Registrar venda de produto */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    estornarVendaLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                vendaId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EstornoLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Estornar venda e repor estoque */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    consultarConfiguracaoComissoesLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consultar percentuais de comissão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfiguracaoComissoesLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    configurarComissoesLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfiguracaoComissoesLoja"];
+            };
+        };
+        responses: {
+            /** @description Configurar percentuais de comissão */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfiguracaoComissoesLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarComissoesLoja: {
+        parameters: {
+            query: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+                pessoaTipo?: string;
+                pessoaId?: number;
+                status?: string;
+                /** @description Início inclusivo do intervalo. */
+                inicio: components["parameters"]["inicio"];
+                /** @description Fim exclusivo do intervalo. */
+                fim: components["parameters"]["fim"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar comissões e totais por pessoa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListaComissoesLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    atribuirComissoesLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComissaoLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Atribuir comissão a recebimento existente */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AtribuicaoComissoesLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    acertarComissaoLoja: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                comissaoId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcertoComissaoLojaEntrada"];
+            };
+        };
+        responses: {
+            /** @description Confirmar acerto interno */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentificadorLoja"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarRecebimentosComissionaveis: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar pagamentos ativos de mensalidades */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaRecebimentosComissionaveis"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    consultarRegrasMatricula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Consultar as regras de matrícula da unidade */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegrasMatricula"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    salvarRegrasMatricula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegrasMatricula"];
+            };
+        };
+        responses: {
+            /** @description Configurar permissões e limites de matrícula */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegrasMatricula"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    historicoMatricula: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                assinaturaId: components["parameters"]["assinaturaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Listar as alterações desta matrícula */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaMovimentosMatricula"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    alterarMatricula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                assinaturaId: components["parameters"]["assinaturaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmacaoMatricula"];
+            };
+        };
+        responses: {
+            /** @description Confirmar a alteração da matrícula com a revisão da prévia */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identificador"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    preverMatricula: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                assinaturaId: components["parameters"]["assinaturaId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PedidoMatricula"];
+            };
+        };
+        responses: {
+            /** @description Revisar o efeito sobre a vigência e os vencimentos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrevisaoMatricula"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
         };
     };
     consultarMercadoPago: {
@@ -9637,6 +11862,68 @@ export interface operations {
         };
         responses: {
             /** @description Consultar ou responder só a pergunta atual pelo link individual de 48 horas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtapaTriagem"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    consultarMinhaTriagem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Etapa da ficha individual sem histórico ou token. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EtapaTriagem"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    responderMinhaTriagem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespostaTriagemApp"];
+            };
+        };
+        responses: {
+            /** @description Etapa da ficha individual sem histórico ou token. */
             200: {
                 headers: {
                     [name: string]: unknown;

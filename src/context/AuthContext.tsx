@@ -6,7 +6,13 @@ import {
   useContext,
   useRef,
 } from 'react';
-import { accessToken, signIn, signOut, onSessionEnd } from '../api/session';
+import {
+  accessToken,
+  signIn,
+  signOut,
+  onSessionEnd,
+  type LoginMode,
+} from '../api/session';
 import { request } from '../api/client';
 import { asUser, type Account, type User } from '../api/types';
 
@@ -14,11 +20,15 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   error: string | null;
-  login: (register?: boolean) => Promise<boolean>;
+  login: (mode?: LoginMode) => Promise<boolean>;
   refresh: () => Promise<User | null>;
   logout: () => Promise<void>;
 }
 const AuthContext = createContext<AuthContextType | null>(null);
+
+async function currentAccount() {
+  return (await accessToken()) ? asUser(await request<Account>('/me')) : null;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -26,25 +36,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const version = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     const id = ++version.current;
-    setError(null);
-    try {
-      const next = (await accessToken())
-        ? asUser(await request<Account>('/me'))
-        : null;
-      if (id !== version.current) return null;
-      setUser(next);
-      return next;
-    } catch {
-      if (id === version.current)
-        setError(
-          'Não foi possível consultar sua conta. Verifique sua conexão.',
-        );
-      return null;
-    } finally {
-      if (id === version.current) setLoading(false);
-    }
+    return currentAccount()
+      .then(
+        (next) => {
+          if (id !== version.current) return null;
+          setError(null);
+          setUser(next);
+          return next;
+        },
+        () => {
+          if (id === version.current)
+            setError(
+              'Não foi possível consultar sua conta. Verifique sua conexão.',
+            );
+          return null;
+        },
+      )
+      .finally(() => {
+        if (id === version.current) setLoading(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -60,8 +72,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh]);
 
-  const login = async (register = false) => {
-    if (!(await signIn(register))) return false;
+  const login = async (mode: LoginMode = 'login') => {
+    if (!(await signIn(mode))) return false;
     return Boolean(await refresh());
   };
 

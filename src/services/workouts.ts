@@ -29,11 +29,13 @@ export async function workoutDetails(
       id: item.exercicioId,
       workoutId: id,
       name: item.nome,
-      muscle:
-        info?.principais.join(' · ') || info?.equipamentos.join(' · ') || '',
+      muscle: info
+        ? [...info.principais, ...info.equipamentos].join(' · ')
+        : '',
       sets: item.series,
       reps: item.repeticoes,
       grams: item.pesoGramas,
+      restSeconds: rest,
       rest:
         rest >= 60
           ? Math.floor(rest / 60) +
@@ -44,11 +46,7 @@ export async function workoutDetails(
       next: seriesRemaining(item.series, done),
       instructions: [item.descricao, item.orientacoes].filter(Boolean),
       tips: info
-        ? [
-            info.dificuldade,
-            info.equipamentos.join(', '),
-            info.movimentos.join(', '),
-          ].filter(Boolean)
+        ? [info.dificuldade, info.movimentos.join(', ')].filter(Boolean)
         : [],
       movekit: info,
       videoId: item.videoId,
@@ -56,6 +54,7 @@ export async function workoutDetails(
   });
   return {
     id,
+    alunoId: data.alunoId,
     name: data.nome,
     focus: [
       data.tipo,
@@ -85,6 +84,8 @@ export async function workoutPage(
   const items = await Promise.all(
     list.items.map((w) => workoutDetails(academy, w.id, signal)),
   );
+  if (items.some((item) => item.alunoId !== student))
+    throw new Error('Treino indisponível.');
   return { items, total: list.total };
 }
 

@@ -2,13 +2,12 @@ import { randomUUID } from 'expo-crypto';
 import { academyPath, ApiError, pages, request } from '../api/client';
 import type { Api } from '../api/types';
 import { secureStore } from '../utils/secureStore';
-import type { ClassType, ClassStatus } from '@/types';
 
 export type SessionClass = {
   id: number;
   name: string;
-  type: ClassType;
-  status: ClassStatus;
+  type: Api['Aula']['tipo'];
+  status: Api['Aula']['status'];
   trainer: string;
   location: string;
   start: string;
@@ -58,10 +57,36 @@ export async function loadClasses(
   }));
 }
 
-const pending = new Map<string, Promise<void>>();
+export async function classWait(
+  academy: string,
+  classId: number,
+  signal?: AbortSignal,
+) {
+  // O servidor retorna apenas a entrada do aluno autenticado.
+  const result = await request<{ items: Api['EsperaAula'][] }>(
+    academyPath(academy, '/aulas/' + classId + '/espera'),
+    { signal },
+  );
+  return result.items.find((item) => item.status === 'aguardando');
+}
 
+export function enterWait(academy: string, classId: number) {
+  return request<Api['Identificador']>(
+    academyPath(academy, '/aulas/' + classId + '/espera'),
+    { method: 'POST', body: {} },
+  );
+}
+
+export function leaveWait(academy: string, classId: number, waitId: number) {
+  return request<void>(
+    academyPath(academy, '/aulas/' + classId + '/espera/' + waitId),
+    { method: 'DELETE' },
+  );
+}
+
+const pending = new Map<string, Promise<void>>();
 export function changeBooking(gym: ClassAccount, item: SessionClass) {
-  if (!gym.studentId) throw new Error('Use um convite de aluno para reservar.');
+  if (!gym.studentId) throw new Error('Selecione um vínculo de aluno.');
   const key = ['treinopp', 'reserva', gym.id, gym.studentId, item.id].join('.');
   const current = pending.get(key);
   if (current) return current;
@@ -72,13 +97,9 @@ export function changeBooking(gym: ClassAccount, item: SessionClass) {
   return next;
 }
 
-async function submitBooking(
-  academyId: string,
-  item: SessionClass,
-  key: string,
-) {
+async function submitBooking(academy: string, item: SessionClass, key: string) {
   if (item.reservation) {
-    await request(academyPath(academyId, '/reservas/' + item.reservation.id), {
+    await request(academyPath(academy, '/reservas/' + item.reservation.id), {
       method: 'DELETE',
     });
     await secureStore.remove(key);
@@ -88,7 +109,7 @@ async function submitBooking(
   await secureStore.set(key, idempotencyKey);
   try {
     await request<Api['Identificador']>(
-      academyPath(academyId, '/aulas/' + item.id + '/reservas'),
+      academyPath(academy, '/aulas/' + item.id + '/reservas'),
       {
         method: 'POST',
         body: {},
@@ -96,7 +117,6 @@ async function submitBooking(
       },
     );
   } catch (error) {
-    // Uma resposta perdida deixa a mesma chave disponível para o próximo envio.
     if (
       error instanceof ApiError &&
       [400, 403, 404, 409].includes(error.status)

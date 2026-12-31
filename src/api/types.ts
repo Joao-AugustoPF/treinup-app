@@ -16,6 +16,16 @@ export function asUser(account: Account): User {
     id: String(account.id),
     name: account.nome || account.email || 'Minha conta',
     email: account.email ?? '',
-    vinculos: account.vinculos,
+    vinculos: account.vinculos
+      .filter(
+        (v) => v.papeis.includes('aluno') && v.alunoId != null && v.alunoId > 0,
+      )
+      .map(({ academiaId, alunoId, nome, tipo }) => ({
+        academiaId,
+        alunoId,
+        nome,
+        tipo,
+        papeis: ['aluno'],
+      })),
   };
 }

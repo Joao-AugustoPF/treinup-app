@@ -1,4 +1,4 @@
-const { existsSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { join } = require('node:path');
 
 function productionServer(key) {
@@ -11,7 +11,11 @@ function productionServer(key) {
     url.password ||
     url.search ||
     url.hash ||
-    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+    ['localhost', '0.0.0.0', '[::1]', '[::]'].includes(url.hostname) ||
+    url.hostname.startsWith('127.') ||
+    /\.(localhost|local|test|invalid)$/i.test(url.hostname) ||
+    (key === 'EXPO_PUBLIC_TREINOPP_API' && url.pathname !== '/') ||
+    (key === 'EXPO_PUBLIC_TREINOPP_ISSUER' && url.pathname === '/')
   ) {
     throw new Error('Configure ' + key + ' com um endereço HTTPS de produção.');
   }
@@ -22,17 +26,42 @@ module.exports = ({ config }) => {
     process.env.GOOGLE_SERVICES_JSON ||
     join(process.cwd(), 'google-services.json');
   const local = process.env.TREINOPP_LOCAL === '1';
-  if (local && process.env.EAS_BUILD_PROFILE === 'production') {
-    throw new Error('O perfil de produção não permite a API local.');
+  const release = ['preview', 'production'].includes(
+    process.env.EAS_BUILD_PROFILE,
+  );
+  if (release && local) {
+    throw new Error('A distribuição do app não permite a API local.');
   }
-  if (process.env.EAS_BUILD_PROFILE === 'production') {
+  if (release) {
     productionServer('EXPO_PUBLIC_TREINOPP_API');
     productionServer('EXPO_PUBLIC_TREINOPP_ISSUER');
+    if (existsSync(google) && process.env.EAS_BUILD_PLATFORM !== 'ios') {
+      const clients = JSON.parse(readFileSync(google, 'utf8')).client;
+      if (
+        !clients?.some(
+          (item) =>
+            item.client_info?.android_client_info?.package_name ===
+            config.android.package,
+        )
+      ) {
+        throw new Error(
+          'O arquivo do Firebase não corresponde ao identificador Android do TreinOPP.',
+        );
+      }
+    }
   }
   return {
     ...config,
     android: {
       ...config.android,
+      ...(release && {
+        blockedPermissions: [
+          ...new Set([
+            ...(config.android.blockedPermissions ?? []),
+            'android.permission.SYSTEM_ALERT_WINDOW',
+          ]),
+        ],
+      }),
       ...(existsSync(google) && { googleServicesFile: google }),
     },
     plugins: [

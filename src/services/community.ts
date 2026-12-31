@@ -1,123 +1,63 @@
-import { academyPath, request } from '../api/client';
+import { academyPath, pages, request } from '../api/client';
 import type { Api, Page } from '../api/types';
-import { mediaUrl, uploadImage } from './files';
+import { mediaUrl } from './files';
 
-const feed = (gym: string) => academyPath(gym, '/comunidade/publicacoes');
-const instructors = (gym: string) =>
-  academyPath(gym, '/comunidade/treinadores');
-
-const roles: Record<string, string> = {
-  admin: 'Administração',
-  treinador: 'Treinador',
-  aluno: 'Aluno',
-  recepcao: 'Recepção',
-};
-const photo = (gym: string, id: number | null | undefined) =>
-  id ? mediaUrl(Number(gym), id) : undefined;
-
-async function post(gym: string, data: Api['Publicacao']) {
-  const [image, media] = await Promise.all([
-    photo(gym, data.autor.fotoId),
-    photo(gym, data.midiaId),
-  ]);
-  return {
-    id: String(data.id),
-    content: data.conteudo,
-    mediaId: data.midiaId,
-    mediaUrl: media,
-    createdAt: data.criadoEm,
-    author: {
-      name: data.autor.nome,
-      image,
-      role: roles[data.autor.papel] ?? data.autor.papel,
-    },
-    likes: data.curtidas,
-    isLiked: data.curtida,
-    authorId: String(data.autor.usuarioId),
-  };
-}
-export type Post = Awaited<ReturnType<typeof post>>;
-export type Trainer = {
-  id: string;
-  name: string;
+export type Post = Api['Publicacao'] & {
   image?: string;
-  following: boolean;
+  imageUnavailable?: boolean;
 };
+export type Trainer = Api['TreinadorDestaque'];
 
 export async function communityPosts(
-  gym: string,
-  page = 0,
+  academy: string,
+  page: number,
   signal?: AbortSignal,
 ) {
-  const response = await request<Page<Api['Publicacao']>>(
-    feed(gym) + '?pageSize=20&page=' + page,
+  const result = await request<Page<Api['Publicacao']>>(
+    academyPath(academy, '/comunidade/publicacoes?pageSize=20&page=' + page),
     { signal },
   );
-  return {
-    items: await Promise.all(response.items.map((item) => post(gym, item))),
-    total: response.total,
-  };
-}
-
-export async function featuredTrainers(
-  gym: string,
-  signal?: AbortSignal,
-): Promise<Trainer[]> {
-  const response = await request<Page<Api['TreinadorDestaque']>>(
-    instructors(gym) + '?pageSize=20',
-    { signal },
+  const items: Post[] = await Promise.all(
+    result.items.map(async (item) => {
+      if (!item.midiaId) return item;
+      try {
+        return {
+          ...item,
+          image: await mediaUrl(Number(academy), item.midiaId, signal),
+        };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return { ...item, imageUnavailable: true };
+      }
+    }),
   );
-  return Promise.all(
-    response.items.map(async (item) => ({
-      id: String(item.id),
-      name: item.nome,
-      image: await photo(gym, item.fotoId),
-      following: item.seguindo,
-    })),
+  return { items, total: result.total };
+}
+
+export function featuredTrainers(academy: string, signal?: AbortSignal) {
+  return pages<Trainer>(
+    academyPath(academy, '/comunidade/treinadores'),
+    signal,
   );
 }
 
-export function follow(gym: string, item: Trainer) {
-  return request<void>(instructors(gym) + '/' + item.id + '/seguimento', {
-    method: item.following ? 'DELETE' : 'PUT',
-  });
-}
-
-export async function likePost(gym: string, item: Post) {
-  const updated = await request<Api['Publicacao']>(
-    feed(gym) + '/' + item.id + '/curtida',
-    { method: item.isLiked ? 'DELETE' : 'PUT' },
-  );
-  return post(gym, updated);
-}
-
-export async function savePost(
-  gym: string,
-  content: string,
-  uri?: string,
-  existing?: Post,
-  notify = false,
-) {
-  const media =
-    uri && uri === existing?.mediaUrl
-      ? existing.mediaId
-      : uri
-        ? await uploadImage(Number(gym), uri)
-        : undefined;
-  const updated = await request<Api['Publicacao']>(
-    feed(gym) + (existing ? '/' + existing.id : ''),
+export function follow(academy: string, trainer: Trainer) {
+  return request<void>(
+    academyPath(
+      academy,
+      '/comunidade/treinadores/' + trainer.id + '/seguimento',
+    ),
     {
-      method: existing ? 'PATCH' : 'POST',
-      body: {
-        conteudo: content.trim(),
-        midiaId: media ?? undefined,
-        ...(!existing && { notificar: notify }),
-      },
+      method: trainer.seguindo ? 'DELETE' : 'PUT',
     },
   );
-  return post(gym, updated);
 }
 
-export function deletePost(gym: string, id: string) {
-  return request<void>(feed(gym) + '/' + id, { method: 'DELETE' });
+export function likePost(academy: string, post: Post) {
+  return request<Api['Publicacao']>(
+    academyPath(academy, '/comunidade/publicacoes/' + post.id + '/curtida'),
+    {
+      method: post.curtida ? 'DELETE' : 'PUT',
+    },
+  );
 }
