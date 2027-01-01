@@ -1,204 +1,463 @@
-import { useCallback, useState } from 'react';
-import { useRouter } from 'expo-router';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
 import {
-  AppText,
-  Button,
-  Card,
-  Header,
-  Icon,
-  Screen,
-  State,
-  useColors,
-} from '@/src/ui';
+  Alert,
+  FlatList,
+  Linking,
+  Modal,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+
 import { useStudent } from '@/src/context/StudentContext';
+import { useAuth } from '@/src/context/AuthContext';
 import {
+  blockAuthor,
+  blockedAuthors,
   communityPosts,
   featuredTrainers,
   follow,
   likePost,
+  removePost,
+  reportPost,
   type Post,
   type Trainer,
 } from '@/src/services/community';
+import {
+  AppText,
+  Button,
+  Header,
+  Icon,
+  IconButton,
+  Screen,
+  State,
+  useColors,
+} from '@/src/ui';
+import { Avatar } from './Media';
+import { FeedPost } from './FeedPost';
 import { useResource } from '../agenda/useResource';
 
-export function Community() {
-  const { academy, timezone } = useStudent();
-  const colors = useColors();
-  const router = useRouter();
-  const [page, setPage] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const [feed, trainers] = await Promise.all([
-        communityPosts(academy, page, signal),
-        featuredTrainers(academy, signal),
-      ]);
-      return { ...feed, trainers };
-    },
-    [academy, page],
+function Privacy({ close }: { close: () => void }) {
+  const { academy } = useStudent();
+  const resource = useResource(
+    useCallback(
+      (signal: AbortSignal) => blockedAuthors(academy, signal),
+      [academy],
+    ),
   );
-  const resource = useResource(load);
-  async function act(action: () => Promise<unknown>) {
-    if (busy) return;
-    setBusy(true);
-    setError(undefined);
+  const c = useColors();
+  async function unblock(id: number) {
     try {
-      await action();
+      await blockAuthor(academy, id, false);
       await resource.refresh();
-    } catch (e) {
-      setError(
-        e instanceof Error ? e.message : 'Não foi possível concluir a ação.',
-      );
+    } catch {
+      Alert.alert('Não foi possível desbloquear.');
+    }
+  }
+  return (
+    <Screen>
+      <Header title="Comunidade" onBack={close} />
+      <AppText weight="bold" size={18}>
+        Perfis bloqueados
+      </AppText>
+      {resource.loading ? (
+        <State title="Buscando perfis" loading />
+      ) : resource.error ? (
+        <State title={resource.error} onRetry={() => void resource.refresh()} />
+      ) : !resource.data?.length ? (
+        <AppText color={c.sub}>Você ainda não bloqueou ninguém.</AppText>
+      ) : (
+        resource.data.map((author) => (
+          <View
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+            key={author.usuarioId}
+          >
+            <AppText weight="semibold" style={{ flex: 1 }}>
+              {author.nome}
+            </AppText>
+            <Button
+              title="Desbloquear"
+              variant="secondary"
+              onPress={() => void unblock(author.usuarioId)}
+            />
+          </View>
+        ))
+      )}
+      <Button
+        title="Falar com o suporte"
+        variant="ghost"
+        onPress={() =>
+          void Linking.openURL('https://painel.treinopp.com/suporte/').catch(
+            () => Alert.alert('Não foi possível abrir o suporte.'),
+          )
+        }
+      />
+    </Screen>
+  );
+}
+
+function Trainers({
+  trainers,
+}: {
+  trainers: ReturnType<typeof useResource<Trainer[]>>;
+}) {
+  const { academy } = useStudent();
+  const c = useColors();
+  const [busy, setBusy] = useState(false);
+  async function toggle(trainer: Trainer) {
+    setBusy(true);
+    try {
+      await follow(academy, trainer);
+      await trainers.refresh();
+    } catch {
+      Alert.alert('Não foi possível atualizar o treinador.');
     } finally {
       setBusy(false);
     }
   }
-  const date = (value: string) =>
-    new Intl.DateTimeFormat('pt-BR', {
-      timeZone: timezone,
-      dateStyle: 'medium',
-    }).format(new Date(value));
-  const trainer = (item: Trainer) => (
-    <Card key={item.id} style={styles.trainer}>
-      <AppText weight="semibold">{item.nome}</AppText>
+  if (trainers.error)
+    return (
       <Button
-        title={item.seguindo ? 'Deixar de seguir' : 'Seguir'}
-        variant={item.seguindo ? 'secondary' : 'primary'}
-        disabled={busy}
-        onPress={() => void act(() => follow(academy, item))}
+        variant="ghost"
+        title="Recarregar treinadores"
+        onPress={() => void trainers.refresh()}
       />
-    </Card>
-  );
-  const post = (item: Post) => (
-    <Card key={item.id} style={styles.card}>
-      <View style={styles.author}>
-        <View style={[styles.avatar, { backgroundColor: colors.soft }]}>
-          <AppText weight="bold" color={colors.primary}>
-            {item.autor.nome.slice(0, 1).toUpperCase()}
-          </AppText>
-        </View>
-        <View style={styles.grow}>
-          <AppText weight="semibold">{item.autor.nome}</AppText>
-          <AppText size={13} color={colors.sub}>
-            {date(item.criadoEm)}
-          </AppText>
-        </View>
-      </View>
-      {!!item.conteudo && <AppText>{item.conteudo}</AppText>}
-      {item.image && (
-        <Image
-          accessibilityLabel="Imagem da publicação"
-          source={{ uri: item.image }}
-          resizeMode="cover"
-          style={styles.image}
-        />
-      )}
-      {item.imageUnavailable && (
-        <AppText color={colors.sub}>
-          Imagem indisponível. Atualize a publicação para tentar novamente.
-        </AppText>
-      )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ selected: item.curtida, disabled: busy }}
-        accessibilityLabel={
-          (item.curtida ? 'Retirar curtida' : 'Curtir publicação') +
-          ', ' +
-          item.curtidas +
-          (item.curtidas === 1 ? ' curtida' : ' curtidas')
-        }
-        disabled={busy}
-        onPress={() => void act(() => likePost(academy, item))}
-        style={styles.reaction}
+    );
+  if (!trainers.data?.length) return null;
+  return (
+    <View
+      style={{
+        borderBottomColor: c.line,
+        borderBottomWidth: 1,
+        paddingBottom: 14,
+        gap: 10,
+      }}
+    >
+      <AppText
+        weight="semibold"
+        style={{ marginLeft: 18 }}
+        color={c.sub}
+        size={13}
       >
-        <Icon
-          name="solar:stars-bold-duotone"
-          size={21}
-          color={item.curtida ? colors.primary : colors.sub}
-        />
-        <AppText color={item.curtida ? colors.primary : colors.sub}>
-          {item.curtidas} {item.curtidas === 1 ? 'curtida' : 'curtidas'}
-        </AppText>
-      </Pressable>
-    </Card>
+        Treinadores
+      </AppText>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ paddingHorizontal: 13, gap: 6 }}
+      >
+        {trainers.data.map((trainer) => (
+          <Pressable
+            key={trainer.id}
+            accessibilityRole="button"
+            accessibilityLabel={
+              trainer.nome +
+              (trainer.seguindo ? ', deixar de seguir' : ', seguir')
+            }
+            disabled={busy}
+            style={{ width: 83, alignItems: 'center', gap: 4 }}
+            onPress={() =>
+              Alert.alert(trainer.nome, undefined, [
+                { text: 'Cancelar', style: 'cancel' },
+                {
+                  text: trainer.seguindo ? 'Deixar de seguir' : 'Seguir',
+                  onPress: () => void toggle(trainer),
+                },
+              ])
+            }
+          >
+            <View
+              style={{
+                padding: 3,
+                borderRadius: 36,
+                borderWidth: 2,
+                borderColor: trainer.seguindo ? c.primary : c.line,
+              }}
+            >
+              <Avatar photo={trainer.fotoId} name={trainer.nome} size={52} />
+              <View
+                style={{
+                  position: 'absolute',
+                  right: -3,
+                  bottom: 0,
+                  padding: 2,
+                  backgroundColor: trainer.seguindo ? c.success : c.primary,
+                  borderRadius: 14,
+                  borderWidth: 2,
+                  borderColor: c.bg,
+                }}
+              >
+                <Icon
+                  name={
+                    trainer.seguindo
+                      ? 'eva:checkmark-fill'
+                      : 'mingcute:add-line'
+                  }
+                  color={c.bg}
+                  size={13}
+                />
+              </View>
+            </View>
+            <AppText numberOfLines={1} size={12} weight="medium">
+              {trainer.nome.split(' ')[0]}
+            </AppText>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
   );
+}
+
+export function Community() {
+  const { academy, timezone } = useStudent();
+  const { user } = useAuth();
+  const c = useColors();
+  const router = useRouter();
+  const trainers = useResource(
+    useCallback(
+      (signal: AbortSignal) => featuredTrainers(academy, signal),
+      [academy],
+    ),
+  );
+  const [privacy, setPrivacy] = useState(false);
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [pageRequested, setPageRequested] = useState(0);
+  const [next, setNext] = useState<number>();
+  const operation = useRef<AbortController | null>(null);
+  const list = useRef<FlatList<Post>>(null);
+
+  const load = useCallback(
+    async (page = 0) => {
+      operation.current?.abort();
+      const task = new AbortController();
+      operation.current = task;
+      setLoading(true);
+      setPageRequested(page);
+      setError(false);
+      try {
+        const result = await communityPosts(academy, page, task.signal);
+        if (task.signal.aborted) return;
+        setNext(
+          (page + 1) * 20 < result.total && result.items.length
+            ? page + 1
+            : undefined,
+        );
+        setPosts((old) =>
+          page === 0
+            ? result.items
+            : [
+                ...old,
+                ...result.items.filter(
+                  (item) => !old.some((p) => p.id === item.id),
+                ),
+              ],
+        );
+        if (page === 0)
+          list.current?.scrollToOffset({ offset: 0, animated: false });
+      } catch {
+        if (!task.signal.aborted) setError(true);
+      } finally {
+        if (!task.signal.aborted) setLoading(false);
+      }
+    },
+    [academy],
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      return () => operation.current?.abort();
+    }, [load]),
+  );
+
+  function refreshFeed() {
+    void trainers.refresh();
+    void load();
+  }
+
+  async function like(post: Post) {
+    try {
+      const result = await likePost(academy, post);
+      setPosts((prev) =>
+        prev.map((p) => (p.id === post.id ? { ...p, ...result } : p)),
+      );
+    } catch {
+      Alert.alert('Não foi possível atualizar a curtida.');
+    }
+  }
+  async function act(action: () => Promise<void>, message?: string) {
+    try {
+      await action();
+      setPosts([]);
+      refreshFeed();
+      if (message) Alert.alert(message);
+    } catch {
+      Alert.alert('Não foi possível concluir. Tente novamente.');
+    }
+  }
+  function options(post: Post, own: boolean) {
+    const cancel = { text: 'Cancelar', style: 'cancel' as const };
+    if (own) {
+      Alert.alert(
+        'Excluir publicação?',
+        'A imagem e as curtidas sairão da comunidade.',
+        [
+          cancel,
+          {
+            text: 'Excluir',
+            style: 'destructive',
+            onPress: () => void act(() => removePost(academy, post.id)),
+          },
+        ],
+      );
+      return;
+    }
+    Alert.alert(
+      post.autor.nome,
+      'Denúncias vão para a administração da academia.',
+      [
+        {
+          text: 'Denunciar e ocultar',
+          onPress: () =>
+            void act(() => reportPost(academy, post.id), 'Denúncia enviada'),
+        },
+        {
+          text: 'Bloquear perfil',
+          style: 'destructive',
+          onPress: () =>
+            Alert.alert(
+              'Bloquear ' + post.autor.nome + '?',
+              'Você deixará de ver as publicações deste perfil.',
+              [
+                cancel,
+                {
+                  text: 'Bloquear',
+                  style: 'destructive',
+                  onPress: () =>
+                    void act(() =>
+                      blockAuthor(academy, post.autor.usuarioId, true),
+                    ),
+                },
+              ],
+            ),
+        },
+        cancel,
+      ],
+    );
+  }
+  const compose = () => router.push('/share');
+  const close = () => {
+    setPrivacy(false);
+    refreshFeed();
+  };
   return (
     <Screen
-      onRefresh={() => void resource.refresh()}
-      refreshing={resource.loading && !!resource.data}
+      scroll={false}
+      style={{ paddingHorizontal: 0, paddingBottom: 0, gap: 6 }}
     >
-      <Header title="Comunidade" onBack={() => router.back()} />
-      {error && <AppText color={colors.danger}>{error}</AppText>}
-      {resource.loading && !resource.data && (
-        <State title="Carregando comunidade" loading />
-      )}
-      {resource.error && (
-        <State
-          title="Falha ao carregar comunidade"
-          message={resource.error}
-          onRetry={() => void resource.refresh()}
+      <View style={{ paddingLeft: 18, paddingRight: 10 }}>
+        <Header
+          title="Comunidade"
+          onBack={() => router.back()}
+          right={
+            <View style={{ flexDirection: 'row' }}>
+              <IconButton
+                name="solar:shield-user-bold-duotone"
+                label="Perfis bloqueados e suporte"
+                onPress={() => setPrivacy(true)}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Nova publicação"
+                style={{
+                  minWidth: 44,
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+                onPress={compose}
+              >
+                <View
+                  style={{
+                    borderWidth: 2,
+                    borderColor: c.text,
+                    borderRadius: 8,
+                    padding: 1,
+                  }}
+                >
+                  <Icon name="mingcute:add-line" size={19} />
+                </View>
+              </Pressable>
+            </View>
+          }
         />
-      )}
-      {!!resource.data?.trainers.length && (
-        <>
-          <AppText weight="bold" size={20}>
-            Treinadores
-          </AppText>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.row}
-          >
-            {resource.data.trainers.map(trainer)}
-          </ScrollView>
-        </>
-      )}
-      <AppText weight="bold" size={20}>
-        Publicações
-      </AppText>
-      {resource.data?.items.length === 0 && (
-        <State title="Nenhuma publicação por enquanto" />
-      )}
-      {resource.data?.items.map(post)}
-      <View style={styles.row}>
-        {page > 0 && (
-          <Button
-            title="Anterior"
-            variant="secondary"
-            onPress={() => setPage((p) => p - 1)}
-          />
-        )}
-        {resource.data && (page + 1) * 20 < resource.data.total && (
-          <Button
-            title="Próximas"
-            variant="secondary"
-            onPress={() => setPage((p) => p + 1)}
-          />
-        )}
       </View>
+      <FlatList
+        ref={list}
+        data={posts}
+        keyExtractor={(p) => String(p.id)}
+        initialNumToRender={4}
+        windowSize={5}
+        contentContainerStyle={{ paddingBottom: 40 }}
+        refreshing={loading && !!posts.length && pageRequested === 0}
+        onRefresh={refreshFeed}
+        ListHeaderComponent={<Trainers trainers={trainers} />}
+        renderItem={({ item }) => {
+          const own = String(item.autor.usuarioId) === user?.id;
+          return (
+            <FeedPost
+              key={item.id + ':' + item.atualizadoEm}
+              post={item}
+              own={own}
+              timezone={timezone}
+              options={() => options(item, own)}
+              like={() => like(item)}
+            />
+          );
+        }}
+        ListEmptyComponent={
+          loading ? (
+            <State loading title="Carregando publicações" />
+          ) : error ? undefined : (
+            <View style={{ padding: 20 }}>
+              <State
+                title="A primeira publicação pode ser sua"
+                icon="solar:gallery-edit-linear"
+              />
+              <Button
+                title="Compartilhar uma foto ou treino"
+                onPress={compose}
+              />
+            </View>
+          )
+        }
+        onEndReachedThreshold={0.6}
+        onEndReached={() => {
+          if (!error && !loading && next && !operation.current?.signal.aborted)
+            void load(next);
+        }}
+        ListFooterComponent={
+          error ? (
+            <State
+              title="Não foi possível carregar"
+              onRetry={() => void load(pageRequested)}
+            />
+          ) : next && posts.length ? (
+            <Button
+              variant="ghost"
+              title="Carregar mais"
+              loading={loading}
+              onPress={() => void load(next)}
+            />
+          ) : undefined
+        }
+      />
+      <Modal visible={privacy} animationType="slide" onRequestClose={close}>
+        <Privacy close={close} />
+      </Modal>
     </Screen>
   );
 }
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 8 },
-  author: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  grow: { flex: 1 },
-  avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  trainer: { width: 190, gap: 8 },
-  card: { gap: 10 },
-  image: { width: '100%', height: 200, borderRadius: 12 },
-  reaction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    minHeight: 44,
-  },
-});

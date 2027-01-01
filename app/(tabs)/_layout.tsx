@@ -1,3 +1,5 @@
+import { useNotifications } from '@/src/context/NotificationContext';
+import { unreadLabel } from '@/src/services/inboxPage';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useProfile } from '@/src/context/ProfileContext';
@@ -6,6 +8,7 @@ import { font, Icon, useColors } from '@/src/ui';
 export default function StudentTabs() {
   const c = useColors();
   const { profile } = useProfile();
+  const { unreadCount } = useNotifications();
   const privacy = profile?.privacy;
   const insets = useSafeAreaInsets();
   const tab = (title: string, name: string, visible = true) => ({
@@ -69,7 +72,19 @@ export default function StudentTabs() {
       />
       <Tabs.Screen
         name="profile"
-        options={tab('Perfil', 'solar:user-circle-bold-duotone')}
+        options={{
+          ...tab('Perfil', 'solar:user-circle-bold-duotone'),
+          tabBarBadge:
+            profile?.preferences.showNotificationIcon !== false
+              ? unreadLabel(unreadCount)
+              : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: '#195EC3',
+            color: '#fff',
+            fontFamily: font.bold,
+            fontSize: 11,
+          },
+        }}
       />
     </Tabs>
   );

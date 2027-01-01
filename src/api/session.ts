@@ -130,7 +130,12 @@ export async function signIn(
   const auth = new AuthRequest({
     clientId,
     redirectUri,
-    scopes: ['openid', 'profile', 'email'],
+    scopes: [
+      'openid',
+      'profile',
+      'email',
+      ...(native ? ['offline_access'] : []),
+    ],
     usePKCE: true,
     prompt: native ? Prompt.Login : undefined,
     codeChallengeMethod: CodeChallengeMethod.S256,

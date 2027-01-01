@@ -1,7 +1,7 @@
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Alert, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { inter, light } from '@/constants/theme';
@@ -10,7 +10,7 @@ import { TenantProvider, useTenant } from '@/src/context/TenantContext';
 import { ProfileProvider } from '@/src/context/ProfileContext';
 import { NotificationsProvider } from '@/src/context/NotificationContext';
 import { StudentProvider } from '@/src/context/StudentContext';
-import { useColors } from '@/src/ui';
+import { Button, Screen, State, useColors } from '@/src/ui';
 
 export default function RootLayout() {
   const [loaded, error] = useFonts(inter);
@@ -63,9 +63,40 @@ function Session() {
 }
 
 function Navigation() {
-  const { user } = useAuth();
+  const { user, error, logout, refresh } = useAuth();
   const { membership, inviteRequested } = useTenant();
   const c = useColors();
+  if (!user && error) {
+    return (
+      <Screen style={{ justifyContent: 'center' }}>
+        <StatusBar style={c.statusBarStyle} />
+        <State
+          title="Vamos reconectar?"
+          message={error}
+          onRetry={() => void refresh()}
+        />
+        <Button
+          variant="ghost"
+          title="Sair da conta"
+          onPress={() =>
+            Alert.alert('Sair da conta?', 'Você precisará entrar novamente.', [
+              { text: 'Cancelar', style: 'cancel' },
+              {
+                text: 'Sair',
+                style: 'destructive',
+                onPress: () =>
+                  void logout().catch(() =>
+                    Alert.alert(
+                      'Não foi possível confirmar a saída no servidor.',
+                    ),
+                  ),
+              },
+            ])
+          }
+        />
+      </Screen>
+    );
+  }
   return (
     <Stack
       screenOptions={{

@@ -952,7 +952,7 @@
   dependencies:
     node-forge "^1.4.0"
 
-"@expo/config-plugins@~58.0.15":
+"@expo/config-plugins@^58.0.15", "@expo/config-plugins@~58.0.15":
   version "58.0.15"
   resolved "https://registry.npmjs.org/@expo/config-plugins/-/config-plugins-58.0.15.tgz#ecb346dd9f4f4d32a6b9f849660809d680be14df"
   integrity sha512-la0F9EAxsew/JssBVYqZyryYkBNHl7V40NBlOrL8oKFVTN6KnF5vlcY46Rg9jZyXWk+fc423hI1xJFN9nZpKwg==
@@ -3541,6 +3541,15 @@ expo-server@^58.1.2:
   resolved "https://registry.npmjs.org/expo-server/-/expo-server-58.1.2.tgz#9f62285a69c67243ff8f70539a9da2b98fe592f5"
   integrity sha512-scpiqNAaRtWYfLIgRPECPg5qsclbLZrdGyVCZH7yFZPZBA1jEwxswyOqo6cNUlr0kfjL/4RpENldrvxYqvrJIg==
 
+expo-sharing@~58.0.25:
+  version "58.0.25"
+  resolved "https://registry.yarnpkg.com/expo-sharing/-/expo-sharing-58.0.25.tgz#ee442e4f8b352ed48605b85e0a314eb7cae2a590"
+  integrity sha512-Sn1VZC/4ppEXiCeA4TLdDgB34OY6OBmMat+mh1nqEiUdnNnsFkdjIfcT25zjoY2OmVb6t5tuSuPJi0QvPdiKfg==
+  dependencies:
+    "@expo/config-plugins" "^58.0.15"
+    "@expo/config-types" "^58.0.3"
+    "@expo/plist" "^0.10.3"
+
 expo-splash-screen@~58.0.16:
   version "58.0.16"
   resolved "https://registry.npmjs.org/expo-splash-screen/-/expo-splash-screen-58.0.16.tgz#874c2ccf45e93ab0e67883228840a8954c5fb380"
@@ -5601,6 +5610,11 @@ react-native-svg@15.16.0:
   dependencies:
     css-select "^5.1.0"
     css-tree "^1.1.3"
+
+react-native-view-shot@6.1.1:
+  version "6.1.1"
+  resolved "https://registry.yarnpkg.com/react-native-view-shot/-/react-native-view-shot-6.1.1.tgz#c4f2b1a1d4847c5f465363c60f68c80478275dc1"
+  integrity sha512-eMoNXNgADlcMT5mbquHqueE55bUuJA6vpUj650ZiresuorgdRrhDCfaxI2QGL6TN1UT+76EgQMjDO6Vx/H0ZLA==
 
 react-native-web@~0.21.4:
   version "0.21.4"

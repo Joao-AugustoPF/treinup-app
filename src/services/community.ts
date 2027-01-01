@@ -61,3 +61,64 @@ export function likePost(academy: string, post: Post) {
     },
   );
 }
+
+export async function publish(
+  academy: string,
+  caption: string,
+  imageId: number,
+) {
+  const body: Api['NovaPublicacao'] = {
+    conteudo: caption.trim(),
+    midiaId: imageId,
+  };
+  return request<Api['Publicacao']>(
+    academyPath(academy, '/comunidade/publicacoes'),
+    { method: 'POST', body },
+  );
+}
+
+export function completedWorkouts(
+  academy: string,
+  student: number,
+  signal: AbortSignal,
+) {
+  return pages<Api['ResumoTreino']>(
+    academyPath(academy, '/alunos/' + student + '/treinos'),
+    signal,
+  ).then((items) =>
+    items
+      .filter((w) => w.concluidoEm)
+      .sort((a, b) => Date.parse(b.concluidoEm!) - Date.parse(a.concluidoEm!)),
+  );
+}
+
+export function shareableWorkout(
+  academy: string,
+  id: number,
+  signal: AbortSignal,
+) {
+  return request<Api['Treino']>(academyPath(academy, '/treinos/' + id), {
+    signal,
+  });
+}
+
+export type Blocked = Api['BloqueioSocial'];
+export function blockedAuthors(academy: string, signal: AbortSignal) {
+  return pages<Blocked>(academyPath(academy, '/comunidade/bloqueios'), signal);
+}
+export function blockAuthor(academy: string, id: number, block: boolean) {
+  return request<void>(academyPath(academy, '/comunidade/bloqueios/' + id), {
+    method: block ? 'PUT' : 'DELETE',
+  });
+}
+export function reportPost(academy: string, id: number) {
+  return request<void>(
+    academyPath(academy, '/comunidade/publicacoes/' + id + '/denuncia'),
+    { method: 'PUT' },
+  );
+}
+export function removePost(academy: string, id: number) {
+  return request<void>(academyPath(academy, '/comunidade/publicacoes/' + id), {
+    method: 'DELETE',
+  });
+}

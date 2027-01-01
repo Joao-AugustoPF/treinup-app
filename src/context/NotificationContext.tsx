@@ -30,6 +30,18 @@ type InboxState = InboxPage & {
   clearAllNotifications: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
 };
+let badgeUpdate = Promise.resolve();
+function syncBadge(count: number) {
+  if (Platform.OS === 'web') return;
+  badgeUpdate = badgeUpdate
+    .then(async () => {
+      await Expo.setBadgeCountAsync(count);
+    })
+    .catch(() =>
+      console.warn('Não foi possível atualizar o indicador do aplicativo.'),
+    );
+}
+
 const devices = deviceBindings(registerDevice);
 const Context = createContext<InboxState | null>(null);
 const empty: InboxPage = {
@@ -72,6 +84,14 @@ function InboxProvider({
   const router = useRouter();
   const navigationKey = useRootNavigationState()?.key;
   const { inviteRequested } = useTenant();
+
+  useEffect(() => {
+    syncBadge(
+      gym && enabled && profile?.preferences.showNotificationIcon !== false
+        ? data.unreadCount
+        : 0,
+    );
+  }, [data, enabled, gym, profile?.preferences.showNotificationIcon]);
 
   const changePage = useCallback(
     async (page: number) => {

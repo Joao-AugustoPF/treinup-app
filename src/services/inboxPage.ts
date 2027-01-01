@@ -29,3 +29,8 @@ export async function loadInboxPage(requested: number, load: Load) {
     })),
   };
 }
+
+export function unreadLabel(count: number) {
+  if (count < 1) return undefined;
+  return count > 99 ? '99+' : String(count);
+}

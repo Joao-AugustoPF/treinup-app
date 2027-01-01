@@ -1,3 +1,4 @@
+import { unreadLabel } from '@/src/services/inboxPage';
 import { Image, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useNotifications } from '@/src/context/NotificationContext';
@@ -68,16 +69,29 @@ function Greeting() {
                   pointerEvents="none"
                   style={{
                     position: 'absolute',
-                    top: 9,
-                    right: 9,
-                    width: 10,
-                    height: 10,
-                    borderRadius: 8,
+                    top: 0,
+                    right: -2,
+                    minWidth: 21,
+                    minHeight: 21,
+                    paddingHorizontal: 4,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
                     borderColor: c.bg,
                     borderWidth: 2,
-                    backgroundColor: c.primary,
+                    backgroundColor: '#195EC3',
                   }}
-                />
+                >
+                  <AppText
+                    accessible={false}
+                    color="#FFFFFF"
+                    weight="bold"
+                    size={11}
+                    maxFontSizeMultiplier={1.25}
+                  >
+                    {unreadLabel(unreadCount)}
+                  </AppText>
+                </View>
               )}
             </View>
           )}

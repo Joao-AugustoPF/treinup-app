@@ -8,6 +8,7 @@ import {
   Card,
   Header,
   Icon,
+  IconButton,
   Screen,
   State,
   useColors,
@@ -47,6 +48,7 @@ function WorkoutsContent() {
   const [active, setActive] = useState<{ id: number; index: number } | null>(
     null,
   );
+  const [finished, setFinished] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const finishing = useRef(false);
@@ -187,6 +189,7 @@ function WorkoutsContent() {
     try {
       await finish(academy, id);
       await refreshItem(id);
+      setFinished(id);
       close();
     } catch {
       setActionError(
@@ -205,6 +208,30 @@ function WorkoutsContent() {
         onRefresh={() => void load()}
       >
         <Header title="Treinos" />
+        {finished && (
+          <Card style={{ backgroundColor: colors.soft, gap: 8 }}>
+            <View style={styles.row}>
+              <Icon name="solar:check-circle-bold" color={colors.success} />
+              <AppText weight="bold" size={17} style={{ flex: 1 }}>
+                Treino concluído!
+              </AppText>
+              <IconButton
+                name="solar:close-linear"
+                label="Dispensar"
+                onPress={() => setFinished(undefined)}
+              />
+            </View>
+            <Button
+              title="Criar arte e compartilhar"
+              onPress={() =>
+                router.push({
+                  pathname: '/share',
+                  params: { workout: String(finished) },
+                })
+              }
+            />
+          </Card>
+        )}
         {!canTrain && (
           <Card>
             <AppText weight="bold">{status}</AppText>
@@ -302,6 +329,19 @@ function WorkoutsContent() {
                       : 'solar:play-circle-linear'
                   }
                 />
+                {item.completed && item.id !== finished && (
+                  <Button
+                    title="Compartilhar treino"
+                    variant="ghost"
+                    icon="solar:upload-bold"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/share',
+                        params: { workout: String(item.id) },
+                      })
+                    }
+                  />
+                )}
               </Card>
             );
           })

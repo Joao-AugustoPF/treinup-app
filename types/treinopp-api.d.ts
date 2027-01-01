@@ -2516,8 +2516,8 @@ export interface paths {
         get: operations["listarPublicacoes"];
         put?: never;
         /**
-         * Publicar como administrador ou treinador
-         * @description Requer texto ou mídia local. O campo notificar solicita notificação aos seguidores. Quando falta o nome no perfil do espaço, retorna 409 com o código perfil_sem_nome antes de criar a publicação.
+         * Publicar na comunidade da academia
+         * @description Administrador ou treinador pode publicar texto ou mídia e notificar seguidores. Aluno ativo com perfil público deve enviar uma imagem própria e pode incluir legenda de até 1.000 caracteres, sem disparar avisos. Sem nome no perfil, retorna 409 com perfil_sem_nome.
          */
         post: operations["criarPublicacao"];
         delete?: never;
@@ -2653,6 +2653,71 @@ export interface paths {
         put?: never;
         /** Registrar avaliação física como treinador responsável */
         post: operations["registrarAvaliacaoFisica"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comunidade/publicacoes/{publicacaoId}/denuncia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Denunciar e ocultar a publicação para o leitor */
+        put: operations["denunciarPublicacao"];
+        post?: never;
+        /** Encerrar as denúncias pendentes da publicação como administrador */
+        delete: operations["revisarDenuncias"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comunidade/bloqueios/{usuarioId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Bloquear contato na comunidade desta academia */
+        put: operations["bloquearAutor"];
+        post?: never;
+        /** Desbloquear autor na comunidade */
+        delete: operations["desbloquearAutor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comunidade/bloqueios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        /** Listar os autores bloqueados pelo próprio usuário */
+        get: operations["listarBloqueiosSociais"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4894,8 +4959,10 @@ export interface components {
             autor: components["schemas"]["AutorPublicacao"];
             curtidas: number;
             curtida: boolean;
+            /** @description Somente para administração quando há uma denúncia pendente. */
+            denunciada?: boolean;
         };
-        /** @description Informe texto ou mídia local. notificar solicita notificação aos seguidores. A autoria é definida pelo token. */
+        /** @description Administrador ou treinador pode publicar texto ou mídia e notificar seguidores. Aluno ativo com perfil público deve enviar uma imagem própria e pode incluir legenda de até 1.000 caracteres, sem disparar avisos. Sem nome no perfil, retorna 409 com perfil_sem_nome. */
         NovaPublicacao: {
             conteudo?: string;
             /** Format: int64 */
@@ -4987,6 +5054,15 @@ export interface components {
         };
         PaginaAvaliacaoFisica: {
             items: components["schemas"]["AvaliacaoFisica"][];
+            total: number;
+        };
+        BloqueioSocial: {
+            /** Format: int64 */
+            usuarioId: number;
+            nome: string;
+        };
+        PaginaBloqueioSocial: {
+            items: components["schemas"]["BloqueioSocial"][];
             total: number;
         };
         Prescricao: {
@@ -11997,6 +12073,8 @@ export interface operations {
                 page?: components["parameters"]["page"];
                 /** @description Quantidade por página. */
                 pageSize?: components["parameters"]["pageSize"];
+                /** @description Somente denúncias pendentes, exclusivo para administradores. */
+                denunciadas?: boolean;
             };
             header?: never;
             path: {
@@ -12403,6 +12481,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AvaliacaoFisica"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    denunciarPublicacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    revisarDenuncias: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    bloquearAutor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    desbloquearAutor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                /** @description Identificador positivo do recurso. */
+                usuarioId: components["parameters"]["usuarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarBloqueiosSociais: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaBloqueioSocial"];
                 };
             };
             400: components["responses"]["Erro400"];

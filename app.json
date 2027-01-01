@@ -14,8 +14,8 @@
         "CFBundleLocalizations": ["pt-BR"],
         "UIViewControllerBasedStatusBarAppearance": true,
         "UIStatusBarStyle": "UIStatusBarStyleDarkContent",
-        "NSCameraUsageDescription": "Usar a câmera para tirar uma foto de perfil.",
-        "NSPhotoLibraryUsageDescription": "Escolha uma imagem para seu perfil de aluno.",
+        "NSCameraUsageDescription": "Tire fotos para seu perfil ou para uma publicação.",
+        "NSPhotoLibraryUsageDescription": "Escolha uma foto para seu perfil ou para compartilhar um treino.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.treinopp.app"
@@ -57,8 +57,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Escolha uma imagem para seu perfil de aluno.",
-          "cameraPermission": "Usar a câmera para tirar uma foto de perfil.",
+          "photosPermission": "Escolha uma foto para seu perfil ou para compartilhar um treino.",
+          "cameraPermission": "Tire fotos para seu perfil ou para uma publicação.",
           "microphonePermission": false
         }
       ],

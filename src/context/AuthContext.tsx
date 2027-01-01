@@ -1,3 +1,4 @@
+import { AppState } from 'react-native';
 import {
   useCallback,
   useEffect,
@@ -71,10 +72,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     });
     void refresh();
-    return () => {
-      detach();
-    };
+    return detach;
   }, [refresh]);
+
+  useEffect(() => {
+    // Não disputar o retorno do cadastro web nem renovar ao abrir a central de controle.
+    if (!user && !error) return;
+    let background = AppState.currentState === 'background';
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background') background = true;
+      if (state === 'active' && background) {
+        background = false;
+        void refresh();
+      }
+    });
+    return () => subscription.remove();
+  }, [user, error, refresh]);
 
   const login = async (mode: LoginMode, credentials?: StudentCredentials) => {
     if (!(await signIn(mode, credentials))) return false;
