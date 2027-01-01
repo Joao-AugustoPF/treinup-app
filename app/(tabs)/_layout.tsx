@@ -1,17 +1,25 @@
 import { useNotifications } from '@/src/context/NotificationContext';
 import { unreadLabel } from '@/src/services/inboxPage';
 import { Tabs } from 'expo-router';
+import { useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useProfile } from '@/src/context/ProfileContext';
-import { font, Icon, useColors } from '@/src/ui';
+import { AppText, font, Icon, useColors } from '@/src/ui';
 
 export default function StudentTabs() {
   const c = useColors();
   const { profile } = useProfile();
-  const { unreadCount } = useNotifications();
+  const { interactions } = useNotifications();
+  const activityBadge =
+    profile?.preferences.showNotificationIcon !== false && interactions
+      ? unreadLabel(interactions.length)
+      : undefined;
   const privacy = profile?.privacy;
   const insets = useSafeAreaInsets();
-  const tab = (title: string, name: string, visible = true) => ({
+  const { width } = useWindowDimensions();
+  const compact = width - insets.left - insets.right < 480;
+  const tab = (title: string, name: string, visible = true, weight = 1) => ({
+    tabBarItemStyle: { flex: compact ? weight : 1 },
     title,
     ...(visible ? {} : { href: null }),
     tabBarIcon: ({ focused }: { focused: boolean }) => (
@@ -25,11 +33,21 @@ export default function StudentTabs() {
         sceneStyle: { backgroundColor: c.bg },
         tabBarActiveTintColor: c.primary,
         tabBarInactiveTintColor: c.sub,
-        tabBarLabelStyle: {
-          fontFamily: font.medium,
-          fontSize: 11,
-          lineHeight: 17,
-        },
+        tabBarLabel: ({ color, children }) => (
+          <View style={{ alignSelf: 'stretch', marginHorizontal: -4 }}>
+            <AppText
+              size={11}
+              weight="medium"
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.9}
+              maxFontSizeMultiplier={1.2}
+              style={{ color, textAlign: 'center', lineHeight: 17 }}
+            >
+              {children}
+            </AppText>
+          </View>
+        ),
         tabBarLabelPosition: 'below-icon',
         tabBarHideOnKeyboard: true,
         tabBarStyle: {
@@ -55,6 +73,31 @@ export default function StudentTabs() {
         )}
       />
       <Tabs.Screen
+        name="community"
+        options={{
+          ...tab(
+            'Comunidade',
+            'solar:users-group-rounded-bold-duotone',
+            true,
+            1.55,
+          ),
+          tabBarAccessibilityLabel: activityBadge
+            ? 'Comunidade, ' +
+              activityBadge +
+              (activityBadge === '1'
+                ? ' interação não lida'
+                : ' interações não lidas')
+            : 'Comunidade',
+          tabBarBadge: activityBadge,
+          tabBarBadgeStyle: {
+            backgroundColor: '#195EC3',
+            color: '#fff',
+            fontFamily: font.bold,
+            fontSize: 11,
+          },
+        }}
+      />
+      <Tabs.Screen
         name="classes"
         options={tab(
           'Agenda',
@@ -68,23 +111,12 @@ export default function StudentTabs() {
           'Progresso',
           'solar:chart-2-bold-duotone',
           privacy?.showProgress,
+          1.25,
         )}
       />
       <Tabs.Screen
         name="profile"
-        options={{
-          ...tab('Perfil', 'solar:user-circle-bold-duotone'),
-          tabBarBadge:
-            profile?.preferences.showNotificationIcon !== false
-              ? unreadLabel(unreadCount)
-              : undefined,
-          tabBarBadgeStyle: {
-            backgroundColor: '#195EC3',
-            color: '#fff',
-            fontFamily: font.bold,
-            fontSize: 11,
-          },
-        }}
+        options={tab('Perfil', 'solar:user-circle-bold-duotone')}
       />
     </Tabs>
   );

@@ -8,8 +8,10 @@ import {
   ScrollView,
   View,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router';
 
+import { useNotifications } from '@/src/context/NotificationContext';
+import { useProfile } from '@/src/context/ProfileContext';
 import { useStudent } from '@/src/context/StudentContext';
 import { useAuth } from '@/src/context/AuthContext';
 import {
@@ -209,8 +211,58 @@ function Trainers({
   );
 }
 
+function ActivityLink() {
+  const { interactions, refreshNotifications, loading } = useNotifications();
+  const { profile } = useProfile();
+  const c = useColors();
+  const router = useRouter();
+  if (
+    profile?.preferences.showNotificationIcon === false ||
+    interactions?.length === 0
+  )
+    return null;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={!interactions && loading}
+      onPress={() =>
+        interactions
+          ? router.push({
+              pathname: '/notifications',
+              params: { origem: 'comunidade' },
+            })
+          : void refreshNotifications()
+      }
+      style={({ pressed }) => ({
+        marginHorizontal: 18,
+        marginBottom: 14,
+        minHeight: 46,
+        paddingHorizontal: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        borderRadius: 12,
+        backgroundColor: c.muted,
+        opacity: pressed ? 0.65 : 1,
+      })}
+    >
+      <Icon name="solar:chat-round-dots-bold-duotone" color={c.primary} />
+      <AppText weight="semibold" style={{ flex: 1 }}>
+        {interactions ? 'Curtidas e comentários' : 'Recarregar interações'}
+      </AppText>
+      {interactions && (
+        <AppText color={c.primary} weight="bold">
+          {interactions.length}
+        </AppText>
+      )}
+      <Icon name="solar:alt-arrow-right-linear" size={16} color={c.sub} />
+    </Pressable>
+  );
+}
+
 export function Community() {
   const { academy, timezone } = useStudent();
+  const { refreshNotifications } = useNotifications();
   const { user } = useAuth();
   const c = useColors();
   const router = useRouter();
@@ -228,6 +280,8 @@ export function Community() {
   const [next, setNext] = useState<number>();
   const operation = useRef<AbortController | null>(null);
   const list = useRef<FlatList<Post>>(null);
+  useScrollToTop(list);
+  const firstPost = useRef<number | undefined>(undefined);
 
   const load = useCallback(
     async (page = 0) => {
@@ -255,8 +309,10 @@ export function Community() {
                 ),
               ],
         );
-        if (page === 0)
+        if (page === 0 && firstPost.current !== result.items[0]?.id) {
+          firstPost.current = result.items[0]?.id;
           list.current?.scrollToOffset({ offset: 0, animated: false });
+        }
       } catch {
         if (!task.signal.aborted) setError(true);
       } finally {
@@ -274,6 +330,7 @@ export function Community() {
   );
 
   function refreshFeed() {
+    void refreshNotifications();
     void trainers.refresh();
     void load();
   }
@@ -303,7 +360,7 @@ export function Community() {
     if (own) {
       Alert.alert(
         'Excluir publicação?',
-        'A imagem e as curtidas sairão da comunidade.',
+        'A publicação, os comentários e as curtidas serão removidos.',
         [
           cancel,
           {
@@ -361,7 +418,6 @@ export function Community() {
       <View style={{ paddingLeft: 18, paddingRight: 10 }}>
         <Header
           title="Comunidade"
-          onBack={() => router.back()}
           right={
             <View style={{ flexDirection: 'row' }}>
               <IconButton
@@ -404,7 +460,12 @@ export function Community() {
         contentContainerStyle={{ paddingBottom: 40 }}
         refreshing={loading && !!posts.length && pageRequested === 0}
         onRefresh={refreshFeed}
-        ListHeaderComponent={<Trainers trainers={trainers} />}
+        ListHeaderComponent={
+          <>
+            <ActivityLink />
+            <Trainers trainers={trainers} />
+          </>
+        }
         renderItem={({ item }) => {
           const own = String(item.autor.usuarioId) === user?.id;
           return (

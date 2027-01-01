@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useNotifications } from '@/src/context/NotificationContext';
 import {
   AppText,
@@ -17,9 +17,12 @@ import {
 export default function NotificationsScreen() {
   const router = useRouter();
   const c = useColors();
+  const { origem } = useLocalSearchParams<{ origem?: string }>();
+  const community = origem === 'comunidade';
   const {
-    notifications,
-    unreadCount,
+    interactions,
+    notifications: inbox,
+    unreadCount: totalUnread,
     loading,
     error,
     page,
@@ -31,6 +34,16 @@ export default function NotificationsScreen() {
     clearAllNotifications,
     refreshNotifications,
   } = useNotifications();
+  const [visible, setVisible] = useState(20);
+  const notifications = community
+    ? (interactions ?? []).slice(0, visible)
+    : inbox;
+  const unreadCount = community ? interactions?.length : totalUnread;
+  const failure =
+    error ??
+    (community && interactions === null
+      ? 'Não foi possível carregar as interações.'
+      : null);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -86,10 +99,10 @@ export default function NotificationsScreen() {
       style={{ gap: 10 }}
     >
       <Header
-        title="Notificações"
+        title={community ? 'Curtidas e comentários' : 'Notificações'}
         onBack={() => router.back()}
         right={
-          notifications.length ? (
+          !community && inbox.length ? (
             <IconButton
               name="solar:trash-bin-trash-bold"
               label="Limpar avisos"
@@ -108,12 +121,12 @@ export default function NotificationsScreen() {
           justifyContent: 'space-between',
         }}
       >
-        <AppText color={c.sub}>
-          {unreadCount
-            ? unreadCount + (unreadCount === 1 ? ' não lida' : ' não lidas')
-            : 'Tudo em dia'}
-        </AppText>
-        {unreadCount > 0 && (
+        {unreadCount !== undefined && unreadCount > 0 && (
+          <AppText color={c.sub}>
+            {unreadCount + (unreadCount === 1 ? ' não lida' : ' não lidas')}
+          </AppText>
+        )}
+        {!community && totalUnread > 0 && (
           <Pressable
             style={{ minHeight: 44, justifyContent: 'center' }}
             accessibilityRole="button"
@@ -126,20 +139,24 @@ export default function NotificationsScreen() {
           </Pressable>
         )}
       </View>
-      {confirm === 'all' && <Card>{confirmation('all')}</Card>}
-      {error && (
+      {!community && confirm === 'all' && <Card>{confirmation('all')}</Card>}
+      {failure && (
         <State
           title="Falha ao atualizar avisos"
-          message={error}
+          message={failure}
           onRetry={() => void refresh()}
         />
       )}
       {loading && !notifications.length ? (
         <State title="Carregando avisos" loading />
-      ) : !notifications.length && !error ? (
+      ) : !notifications.length && !failure ? (
         <State
-          title="Nenhum aviso por aqui"
-          message="Seus avisos aparecerão nesta lista."
+          title={community ? 'Tudo em dia' : 'Nenhum aviso por aqui'}
+          message={
+            community
+              ? 'Nenhuma interação pendente.'
+              : 'Seus avisos aparecerão nesta lista.'
+          }
           icon="solar:bell-bold"
         />
       ) : (
@@ -236,7 +253,14 @@ export default function NotificationsScreen() {
           </Card>
         ))
       )}
-      {pageCount > 1 && (
+      {community && interactions && interactions.length > visible && (
+        <Button
+          title="Mostrar mais"
+          variant="secondary"
+          onPress={() => setVisible((limit) => limit + 20)}
+        />
+      )}
+      {!community && pageCount > 1 && (
         <View style={{ gap: 8 }}>
           <AppText color={c.sub}>
             Página {page + 1} de {pageCount}

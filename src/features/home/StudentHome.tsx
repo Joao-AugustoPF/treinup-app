@@ -355,7 +355,7 @@ export default function StudentHome() {
       {showAgenda && <NextEvent booking={booking} />}
       <Pressable
         accessibilityRole="button"
-        onPress={() => router.push('/community')}
+        onPress={() => router.navigate('/community')}
         style={{
           flexDirection: 'row',
           gap: 12,

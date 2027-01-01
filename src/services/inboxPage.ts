@@ -3,6 +3,22 @@ import type { Api } from '../api/types';
 const pageSize = 20;
 type Load = (query: string) => Promise<Api['PaginaAvisos']>;
 
+function toNotification(n: Api['Aviso']) {
+  return {
+    id: String(n.id),
+    type: n.tipo,
+    title: n.titulo,
+    message: n.mensagem,
+    read: n.lida,
+    ...(n.publicacaoId &&
+    Number.isSafeInteger(n.publicacaoId) &&
+    n.publicacaoId > 0
+      ? { postId: n.publicacaoId }
+      : {}),
+    createdAt: new Date(n.criadoEm),
+  };
+}
+
 export async function loadInboxPage(requested: number, load: Load) {
   if (!Number.isSafeInteger(requested) || requested < 0) {
     throw new Error('Página de avisos inválida.');
@@ -19,20 +35,28 @@ export async function loadInboxPage(requested: number, load: Load) {
     page,
     pageCount: Math.ceil(data.total / pageSize),
     unreadCount: data.naoLidas,
-    notifications: data.items.map((n) => ({
-      id: String(n.id),
-      type: n.tipo,
-      title: n.titulo,
-      message: n.mensagem,
-      read: n.lida,
-      ...(n.publicacaoId &&
-      Number.isSafeInteger(n.publicacaoId) &&
-      n.publicacaoId > 0
-        ? { postId: n.publicacaoId }
-        : {}),
-      createdAt: new Date(n.criadoEm),
-    })),
+    notifications: data.items.map(toNotification),
   };
+}
+
+type InboxPage = Awaited<ReturnType<typeof loadInboxPage>>;
+
+export async function unreadInteractions(
+  page: InboxPage,
+  loadUnread: () => Promise<Api['Aviso'][]>,
+) {
+  const pending = page.notifications.filter((item) => !item.read);
+  // A contagem da caixa é global. Só consultamos pendências se faltarem itens na página.
+  const all =
+    pending.length === page.unreadCount
+      ? pending
+      : (await loadUnread()).map(toNotification);
+  const byId = new Map(
+    all
+      .filter((item) => !item.read && item.postId)
+      .map((item) => [item.id, item]),
+  );
+  return Array.from(byId.values());
 }
 
 export function unreadLabel(count: number) {

@@ -48,6 +48,7 @@ const empty: InboxPage = {
   page: 0,
   pageCount: 0,
   unreadCount: 0,
+  interactions: [],
   notifications: [],
 };
 

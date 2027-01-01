@@ -9,7 +9,11 @@ import {
   dimensions,
   workoutStats,
 } from '../src/features/community/art.ts';
-import { unreadLabel, loadInboxPage } from '../src/services/inboxPage.ts';
+import {
+  unreadLabel,
+  loadInboxPage,
+  unreadInteractions,
+} from '../src/services/inboxPage.ts';
 
 const treino = {
   alunoId: 14,
@@ -66,6 +70,57 @@ test('indicadores refletem o total do servidor, incluindo avisos fora da página
     }));
     assert.equal(unreadLabel(page.unreadCount), label);
   }
+});
+
+test('Comunidade conta somente interações não lidas e mantém a caixa geral', async () => {
+  const page = await loadInboxPage(0, async () => ({
+    items: [
+      { id: 1, publicacaoId: 70, lida: false },
+      { id: 2, publicacaoId: 70, lida: false },
+      { id: 3, publicacaoId: 80, lida: true },
+      { id: 4, titulo: 'Nova curtida', lida: false },
+      { id: 5, publicacaoId: -1, lida: false },
+    ],
+    total: 5,
+    naoLidas: 4,
+  }));
+  const activity = await unreadInteractions(page, () =>
+    assert.fail('Página completa'),
+  );
+  assert.deepEqual(
+    activity.map((item) => item.id),
+    ['1', '2'],
+  );
+  assert.equal(page.unreadCount, 4);
+  assert.equal(page.notifications.length, 5);
+});
+
+test('interações em outra página contam uma vez e o último aviso lido apaga o indicador', async () => {
+  const page = await loadInboxPage(1, async () => ({
+    items: [{ id: 21, lida: false }],
+    total: 21,
+    naoLidas: 2,
+  }));
+  const interaction = { id: 7, publicacaoId: 4, lida: false };
+  const activity = await unreadInteractions(page, async () => [
+    interaction,
+    interaction,
+    { id: 21, lida: false },
+  ]);
+  assert.deepEqual(
+    activity.map((item) => item.postId),
+    [4],
+  );
+  const afterRead = await unreadInteractions({ ...page, unreadCount: 1 }, () =>
+    assert.fail('Sem outras pendências'),
+  );
+  assert.equal(unreadLabel(afterRead.length), undefined);
+  await assert.rejects(
+    unreadInteractions(page, async () => {
+      throw new Error('Sem conexão');
+    }),
+    /Sem conexão/,
+  );
 });
 
 test('a imagem compartilhada é um arquivo local em ambas as plataformas', () => {
