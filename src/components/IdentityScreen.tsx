@@ -1,5 +1,4 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import {
   Image,
@@ -133,7 +132,6 @@ export function IdentityScreen(props: { register?: boolean }) {
       keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
     >
-      <StatusBar style="light" />
       {landscape && <TrainingPhoto landscape />}
       <View style={styles.hero}>
         {!landscape && <TrainingPhoto />}

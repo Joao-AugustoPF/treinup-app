@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { dark, inter } from '@/constants/theme';
+import { inter, light } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { TenantProvider, useTenant } from '@/src/context/TenantContext';
 import { ProfileProvider } from '@/src/context/ProfileContext';
@@ -33,8 +33,9 @@ export default function RootLayout() {
 function Pending() {
   return (
     <View
-      style={{ flex: 1, justifyContent: 'center', backgroundColor: 'white' }}
+      style={{ flex: 1, justifyContent: 'center', backgroundColor: light.bg }}
     >
+      <StatusBar style={light.statusBarStyle} />
       <ActivityIndicator
         accessibilityLabel="Abrindo TreinOPP"
         color="#195EC3"
@@ -66,30 +67,28 @@ function Navigation() {
   const { membership, inviteRequested } = useTenant();
   const c = useColors();
   return (
-    <>
-      <StatusBar style={c === dark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: c.bg },
-        }}
-      >
-        <Stack.Protected guard={!!membership && !inviteRequested}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="(student)" />
-        </Stack.Protected>
-        <Stack.Protected guard={!!user}>
-          <Stack.Screen name="academias" />
-        </Stack.Protected>
-        <Stack.Protected guard={!user}>
-          <Stack.Screen name="(auth)" />
-        </Stack.Protected>
-        <Stack.Screen name="auth/callback" />
-        <Stack.Screen name="api/auth/callback" />
-        <Stack.Screen name="auth/logout" />
-        <Stack.Screen name="auth/jwt/sign-in" />
-        <Stack.Screen name="+not-found" />
-      </Stack>
-    </>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: c.bg },
+        statusBarStyle: c.statusBarStyle,
+      }}
+    >
+      <Stack.Protected guard={!!membership && !inviteRequested}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(student)" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user}>
+        <Stack.Screen name="academias" />
+      </Stack.Protected>
+      <Stack.Protected guard={!user}>
+        <Stack.Screen name="(auth)" options={{ statusBarStyle: 'light' }} />
+      </Stack.Protected>
+      <Stack.Screen name="auth/callback" />
+      <Stack.Screen name="api/auth/callback" />
+      <Stack.Screen name="auth/logout" />
+      <Stack.Screen name="auth/jwt/sign-in" />
+      <Stack.Screen name="+not-found" />
+    </Stack>
   );
 }

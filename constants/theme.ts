@@ -19,6 +19,7 @@ export const inter = {
   Inter_800ExtraBold,
 };
 export const light = {
+  statusBarStyle: 'dark' as 'light' | 'dark',
   bg: '#FFFFFF',
   surface: '#FFFFFF',
   muted: '#F4F6F8',
@@ -32,6 +33,7 @@ export const light = {
   warning: '#985600',
 };
 export const dark: typeof light = {
+  statusBarStyle: 'light',
   bg: '#141A21',
   surface: '#1C252E',
   muted: '#273543',

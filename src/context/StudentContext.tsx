@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import {
   createContext,
   useCallback,
@@ -84,6 +85,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   if (!space)
     return (
       <Screen style={{ justifyContent: 'center' }}>
+        <StatusBar style={colors.statusBarStyle} />
         {failed ? (
           <>
             <State

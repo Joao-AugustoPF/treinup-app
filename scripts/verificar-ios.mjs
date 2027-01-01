@@ -38,6 +38,8 @@ assert.equal(config.version, expo.version);
 assert.equal(config.ios.bundleIdentifier, 'com.treinopp.app');
 assert.equal(submit.testflight.ios.ascAppId, '6748577565');
 assert.equal(infoPlist.CFBundleDisplayName, 'TreinOPP');
+assert.equal(infoPlist.UIViewControllerBasedStatusBarAppearance, true);
+assert.equal(infoPlist.UIStatusBarStyle, 'UIStatusBarStyleDarkContent');
 assert.ok(
   infoPlist.CFBundleURLTypes.some((type) =>
     type.CFBundleURLSchemes.includes('treinopp'),
@@ -55,7 +57,7 @@ const icon = readFileSync(config.icon);
 assert.equal(icon.readUInt32BE(16), 1024);
 assert.equal(icon.readUInt32BE(20), 1024);
 console.log(
-  'Identidade iOS, ícone de origem, permissões e retorno do login conferidos.',
+  'Identidade iOS, barra de status, ícone de origem, permissões e retorno do login conferidos.',
 );
 
 const output = resolve(process.argv[2] || 'dist/testflight');

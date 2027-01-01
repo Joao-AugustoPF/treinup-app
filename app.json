@@ -12,6 +12,8 @@
       "infoPlist": {
         "CFBundleDevelopmentRegion": "pt_BR",
         "CFBundleLocalizations": ["pt-BR"],
+        "UIViewControllerBasedStatusBarAppearance": true,
+        "UIStatusBarStyle": "UIStatusBarStyleDarkContent",
         "NSCameraUsageDescription": "Usar a câmera para tirar uma foto de perfil.",
         "NSPhotoLibraryUsageDescription": "Escolha uma imagem para seu perfil de aluno.",
         "ITSAppUsesNonExemptEncryption": false
