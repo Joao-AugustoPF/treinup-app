@@ -40,7 +40,7 @@ O TreinOPP é para alunos de academias e profissionais que usam a plataforma. En
 
 ## Compilação para TestFlight
 
-A [compilação 1.0.0 (6)](https://expo.dev/accounts/joaoaugustopfpf/projects/treinopp/builds/86f7f496-8d6a-41c9-bb96-6a2cd9c6681d) está no grupo interno **TreinOPP · Homologação**. A distribuição automática está desligada. O App Store Connect recebeu a versão de teste e a ficha está em preparação.
+A primeira [compilação 1.0.0 (6)](https://expo.dev/accounts/joaoaugustopfpf/projects/treinopp/builds/86f7f496-8d6a-41c9-bb96-6a2cd9c6681d) foi entregue ao grupo interno **TreinOPP · Homologação**. A distribuição automática está desligada. O App Store Connect recebeu a versão de teste e a ficha está em preparação.
 
 O perfil `testflight` herda os servidores públicos do perfil de produção e mantém o cadastro fechado. O perfil `piloto` é interno e serve a outro tipo de instalação. O número de compilação é remoto. Não troque o projeto Expo, o ID da Apple nem o retorno `treinopp://auth/callback`.
 
@@ -53,10 +53,16 @@ O perfil `testflight` herda os servidores públicos do perfil de produção e ma
 
 Use um aluno dedicado da TreinOPP Demo, já vinculado, sem permissões de equipe e sem mensalidades. Informe as credenciais apenas nos campos privados da Apple. Confira o acesso novamente antes da revisão. Reserve exclusão definitiva para uma conta descartável em ambiente de QA.
 
-- Entre pelo navegador, cancele e repita. Confira o retorno ao app e a persistência ao reabrir. Teste o convite com uma segunda conta em homologação.
+- Entre no próprio app com e-mail e senha. Confira a rejeição de senha incorreta, o preenchimento automático, a persistência ao reabrir e a saída sem navegador. Teste o convite com uma segunda conta em homologação.
 - Em **Treinos**, registre uma série, reinicie e retome a ficha. Abra a demonstração, se disponível, e verifique o descanso. Reserve uma aula de teste em **Agenda** e cancele. Confira o histórico em **Progresso**.
 - Teste negação de acesso à câmera, seleção de foto, remoção, recusa de notificações e saída. Confira **Perfil → Privacidade → Solicitar exclusão da conta** até a confirmação. Valide a triagem com dados fictícios e recuse a autorização em um segundo ensaio.
 - Teste rede indisponível, textos maiores, VoiceOver e ambas as aparências em iPhone e iPad. Verifique suporte e privacidade antes de entrar. Não declare recursos de acessibilidade sem validar todas as tarefas centrais.
+
+## Integração nativa no piloto
+
+O cliente `treinopp-app` usa o desafio de senha do Keycloak da plataforma e o código de autorização com PKCE S256. O app não abre a URL de retorno. Exige uma sessão nova e o formulário `kc-form-login` com a ação `login-actions/authenticate` do emissor configurado. Recusa destinos alternativos e não executa HTML. A senha não vai para a API da academia. A saída apaga a sessão local e revoga a renovação.
+
+Ao trocar a versão ou o tema do Keycloak, homologue novamente esse contrato. O piloto usa senha de conta verificada. Etapas adicionais como OTP ou troca obrigatória de senha interrompem o acesso e exigem atendimento. O cadastro e a recuperação continuam fechados no piloto. O painel web continua com o fluxo no navegador.
 
 ## Capturas em retrato
 

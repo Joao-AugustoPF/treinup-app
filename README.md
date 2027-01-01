@@ -1,6 +1,6 @@
 # TreinOPP para alunos · Expo SDK 58
 
-Aplicativo Expo para acompanhar aulas, agendamentos, treinos prescritos, séries, progresso, comunidade, perfil, privacidade, assinatura, mensalidades e [avisos](docs/PUSH_NOTIFICATIONS.md). O painel e este app usam a mesma [API Go](https://github.com/Joao-AugustoPF/treinopp-platform/tree/main/backend) e a mesma identidade. O app usa o navegador do sistema com Authorization Code e PKCE. O token de renovação fica no SecureStore do dispositivo.
+Aplicativo Expo para acompanhar aulas, agendamentos, treinos prescritos, séries, progresso, comunidade, perfil, privacidade, assinatura, mensalidades e [avisos](docs/PUSH_NOTIFICATIONS.md). O painel e este app usam a mesma [API Go](https://github.com/Joao-AugustoPF/treinopp-platform/tree/main/backend) e a mesma identidade. O login nativo de aluno usa campos do app e Authorization Code com PKCE. Apenas o Keycloak recebe a senha. O app mantém o token de renovação no SecureStore do dispositivo.
 
 ## Navegação
 
@@ -30,7 +30,7 @@ adb reverse tcp:18981 tcp:18981
 yarn android
 ```
 
-Depois da instalação, use `yarn start --dev-client --localhost`. O retorno do login é `treinopp://auth/callback`. No simulador iOS em um Mac com Xcode, use `yarn ios`. Para dispositivo físico, configure endereços HTTPS acessíveis para a API e o emissor. Mantenha o emissor idêntico ao esperado pela API. Ao exportar ou distribuir, remova `TREINOPP_LOCAL` e informe `EXPO_PUBLIC_TREINOPP_API` e `EXPO_PUBLIC_TREINOPP_ISSUER` com HTTPS. Essas variáveis ficam visíveis no pacote. Nunca inclua credenciais nelas.
+Depois da instalação, use `yarn start --dev-client --localhost`. O app confere o retorno `treinopp://auth/callback`, o emissor e o estado na resposta HTTP, sem abrir o link. No simulador iOS em um Mac com Xcode, use `yarn ios`. Para dispositivo físico, configure endereços HTTPS acessíveis para a API e o emissor. Mantenha o emissor idêntico ao esperado pela API. Ao exportar ou distribuir, remova `TREINOPP_LOCAL` e informe `EXPO_PUBLIC_TREINOPP_API` e `EXPO_PUBLIC_TREINOPP_ISSUER` com HTTPS. Essas variáveis ficam visíveis no pacote. Nunca inclua credenciais nelas.
 
 ### Quem já tinha o app anterior
 
@@ -46,13 +46,13 @@ O perfil `production` em `eas.json` usa `https://api.treinopp.com` e `https://lo
 
 Para push no Android, configure `GOOGLE_SERVICES_JSON` como arquivo para `com.treinopp.app` no EAS e associe as credenciais de envio no projeto Expo. Confira as credenciais da Apple e o recebimento nos dois sistemas em aparelhos físicos antes de ativar o envio pelo servidor.
 
-O app deste checkout usa a API `/v1` e autenticação pelo navegador. Versões que ainda acessam Appwrite precisam ser substituídas antes da ativação de contas. A versão pública e os números das lojas devem ser conferidos no momento da distribuição. O perfil EAS de produção rejeita a API local, endereços ausentes e URLs com credenciais. As chaves privadas pertencem ao servidor.
+O app deste checkout usa a API `/v1`. Na web, no cadastro e na recuperação habilitados, a autenticação continua no navegador. Versões que ainda acessam Appwrite precisam ser substituídas antes da ativação de contas. A versão pública e os números das lojas devem ser conferidos no momento da distribuição. O perfil EAS de produção rejeita a API local, endereços ausentes e URLs com credenciais. As chaves privadas pertencem ao servidor.
 
 O [workflow de verificação](.github/workflows/treinopp-app.yml) roda testes, tipos, lint e exportação de JavaScript para Android e iOS com endereços de exemplo. A assinatura nativa e a publicação são etapas separadas. Para conferir a igualdade do contrato com o checkout vizinho, na raiz do app rode `node ../treinopp/backend/clientes/verificar.mjs ../treinopp/backend/api/openapi.yaml types/treinopp-api.d.ts` após instalar as ferramentas em `../treinopp/backend/clientes`.
 
 ## Conferência
 
-- Entre com a conta do aluno ou cadastre-a pelo navegador. A recuperação de senha fica no Keycloak. O correio local usa o Mailpit em `http://127.0.0.1:18984`. Aceite o convite da academia ou do personal em **Meus espaços** e confira o vínculo selecionado. Cada espaço mantém seus dados separados.
+- Entre com o e-mail e a senha do aluno na tela inicial. Teste a saída e a entrada por convite. Se o cadastro estiver aberto, crie a conta pelo navegador. A recuperação de senha fica no Keycloak. O correio local usa o Mailpit em `http://127.0.0.1:18984`. Aceite o convite da academia ou do personal em **Meus espaços** e confira o vínculo selecionado. Cada espaço mantém seus dados separados.
 - Reserve a última vaga com duas contas, reinicie o app e verifique a reserva vencedora. Registre duas séries, veja o progresso e confira os dados depois de uma nova sessão. Confira também a troca de espaço.
 - Use o painel para associar o plano e gerar a mensalidade. A tela de pagamento abre o Checkout Pro para o vendedor do espaço selecionado e reconsulta a API ao voltar. A confirmação depende da conciliação do servidor. Sem vendedor configurado, teste a baixa manual no painel.
 - Em **Mensalidades**, abra **Pagamento automático**, selecione a assinatura e confira o valor. Autorize a recorrência no Mercado Pago de teste. Ao voltar, confira a situação atualizada pela API. Verifique o cancelamento com confirmação e a continuidade do plano. O cancelamento da recorrência mantém as mensalidades em aberto.

@@ -1,3 +1,4 @@
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import {
@@ -10,7 +11,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { registrationOpen } from '../api/config';
+import { LoginError, type StudentCredentials } from '../api/studentLogin';
+import { StudentSignIn } from './StudentSignIn';
+import { browser, registrationOpen } from '../api/config';
 import type { LoginMode } from '../api/session';
 import { useAuth } from '../context/AuthContext';
 import { useTenant } from '../context/TenantContext';
@@ -70,6 +73,9 @@ function TrainingPhoto({ landscape = false }: { landscape?: boolean }) {
 
 export function IdentityScreen(props: { register?: boolean }) {
   const register = registrationOpen && props.register;
+  const showFields = !browser && !register;
+  const { invite } = useLocalSearchParams<{ invite?: string }>();
+  const [invited, setInvited] = useState(invite === '1');
   const { login, refresh, error: sessionError } = useAuth();
   const { requestInvite } = useTenant();
   const { width, height } = useWindowDimensions();
@@ -86,19 +92,28 @@ export function IdentityScreen(props: { register?: boolean }) {
   const [busy, setBusy] = useState<LoginMode | 'invite' | null>(null);
   const active = useRef(false);
   const [error, setError] = useState('');
-  async function enter(mode: LoginMode | 'invite') {
+  async function enter(
+    mode: LoginMode | 'invite',
+    credentials?: StudentCredentials,
+  ) {
+    if (!browser && (mode === 'login' || mode === 'invite') && register) {
+      router.replace(mode === 'invite' ? '/login?invite=1' : '/login');
+      return;
+    }
     if (active.current) return;
     active.current = true;
     setBusy(mode);
     setError('');
     requestInvite(mode === 'invite');
     try {
-      if (!(await login(mode === 'invite' ? 'login' : mode)))
+      if (!(await login(mode === 'invite' ? 'login' : mode, credentials)))
         requestInvite(false);
-    } catch {
+    } catch (reason) {
       requestInvite(false);
       setError(
-        'Não foi possível entrar. Confira sua conexão e tente novamente.',
+        reason instanceof LoginError
+          ? reason.message
+          : 'Não foi possível entrar. Confira sua conexão e tente novamente.',
       );
     } finally {
       active.current = false;
@@ -113,6 +128,9 @@ export function IdentityScreen(props: { register?: boolean }) {
       style={styles.screen}
       contentContainerStyle={styles.content}
       contentInsetAdjustmentBehavior="never"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
       showsVerticalScrollIndicator={false}
     >
       <StatusBar style="light" />
@@ -127,7 +145,7 @@ export function IdentityScreen(props: { register?: boolean }) {
           ]}
         >
           <Brand large inverse />
-          <View style={{ marginTop: landscape ? 38 : compact ? 102 : 165 }}>
+          <View style={{ marginTop: landscape ? 38 : compact ? 58 : 110 }}>
             <View style={styles.eyebrow}>
               <View style={styles.dash} />
               <AppText
@@ -146,7 +164,11 @@ export function IdentityScreen(props: { register?: boolean }) {
               size={titleSize}
               style={{ letterSpacing: -1.6, lineHeight: titleSize + 4 }}
             >
-              {register ? 'Crie sua conta' : 'Seu treino\ncomeça aqui'}
+              {register
+                ? 'Crie sua conta'
+                : showFields && invited
+                  ? 'Use seu convite'
+                  : 'Seu treino\ncomeça aqui'}
               <AppText
                 color="#2FABFF"
                 weight="extra"
@@ -189,14 +211,25 @@ export function IdentityScreen(props: { register?: boolean }) {
             )}
           </View>
         )}
-        <Button
-          title={register ? 'Criar conta' : 'Entrar'}
-          onPress={() => enter(first)}
-          icon="solar:arrow-right-linear"
-          loading={busy === first}
-          disabled={!!busy}
-          style={[styles.action, styles.primary]}
-        />
+        {showFields ? (
+          <StudentSignIn
+            invited={invited}
+            busy={!!busy}
+            loading={busy === 'login' || busy === 'invite'}
+            onSubmit={(credentials) =>
+              enter(invited ? 'invite' : 'login', credentials)
+            }
+          />
+        ) : (
+          <Button
+            title={register ? 'Criar conta' : 'Entrar'}
+            onPress={() => enter(first)}
+            icon="solar:arrow-right-linear"
+            loading={busy === first}
+            disabled={!!busy}
+            style={[styles.action, styles.primary]}
+          />
+        )}
         {registrationOpen ? (
           <Button
             title={register ? 'Entrar' : 'Criar conta'}
@@ -207,21 +240,32 @@ export function IdentityScreen(props: { register?: boolean }) {
             disabled={!!busy}
             style={[styles.action, styles.secondary]}
           />
-        ) : (
+        ) : !showFields || invited ? (
           <AppText color="#CED9E6" size={14} style={styles.pilot}>
-            Use a conta vinculada à sua academia ou ao seu personal.
+            {invited
+              ? 'Digite o código após entrar.'
+              : 'Use a conta vinculada à sua academia ou ao seu personal.'}
           </AppText>
-        )}
+        ) : null}
         <View style={styles.links}>
           <Button
-            title="Usar convite"
-            accessibilityHint="Entre para usar o convite da academia ou do personal."
+            title={showFields && invited ? 'Voltar ao login' : 'Usar convite'}
+            accessibilityHint={
+              showFields && invited
+                ? undefined
+                : 'Entre para usar o convite da academia ou do personal.'
+            }
             variant="ghost"
             icon="solar:letter-bold-duotone"
             foreground="#8FD3FF"
             disabled={!!busy}
-            loading={busy === 'invite'}
-            onPress={() => enter('invite')}
+            loading={!showFields && busy === 'invite'}
+            onPress={() => {
+              if (showFields) {
+                setInvited(!invited);
+                setError('');
+              } else void enter('invite');
+            }}
           />
           {!registrationOpen &&
             [

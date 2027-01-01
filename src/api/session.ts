@@ -2,12 +2,16 @@ import {
   AuthRequest,
   CodeChallengeMethod,
   ResponseType,
+  Prompt,
+  TokenTypeHint,
   TokenError,
   TokenResponse,
   exchangeCodeAsync,
   refreshAsync,
   revokeAsync,
 } from 'expo-auth-session';
+import { fetch as nativeFetch } from 'expo/fetch';
+import { authorizeStudent, type StudentCredentials } from './studentLogin';
 import * as WebBrowser from 'expo-web-browser';
 import { secureStore } from '../utils/secureStore';
 import { browser, clientId, issuer, redirectUri, webOrigin } from './config';
@@ -93,15 +97,7 @@ export async function accessToken(rejected?: string) {
 }
 
 export type LoginMode = 'login' | 'register' | 'recover';
-export async function signIn(mode: LoginMode = 'login') {
-  const auth = new AuthRequest({
-    clientId,
-    redirectUri,
-    scopes: ['openid', 'profile', 'email'],
-    usePKCE: true,
-    codeChallengeMethod: CodeChallengeMethod.S256,
-    responseType: ResponseType.Code,
-  });
+async function webAuthorization(auth: AuthRequest, mode: LoginMode) {
   const action = {
     login: 'auth',
     register: 'registrations',
@@ -111,22 +107,53 @@ export async function signIn(mode: LoginMode = 'login') {
     ...endpoints,
     authorizationEndpoint: prefix + '/' + action,
   });
-  if (result.type === 'cancel' || result.type === 'dismiss') return false;
+  if (result.type === 'cancel' || result.type === 'dismiss') return null;
   if (
     result.type !== 'success' ||
-    !auth.codeVerifier ||
     !result.params.code ||
     result.params.state !== auth.state ||
     (result.params.iss && result.params.iss !== issuer)
   ) {
     throw new Error('Não foi possível confirmar o retorno do login.');
   }
+  return result.params.code;
+}
+
+export async function signIn(
+  mode: LoginMode,
+  credentials?: StudentCredentials,
+) {
+  const native = !browser && mode === 'login';
+  if (native && !credentials)
+    throw new Error('Informe seu e-mail e sua senha.');
   const version = ++generation;
+  const auth = new AuthRequest({
+    clientId,
+    redirectUri,
+    scopes: ['openid', 'profile', 'email'],
+    usePKCE: true,
+    prompt: native ? Prompt.Login : undefined,
+    codeChallengeMethod: CodeChallengeMethod.S256,
+    responseType: ResponseType.Code,
+  });
+  const code =
+    native && credentials
+      ? await authorizeStudent(
+          nativeFetch,
+          issuer,
+          await auth.makeAuthUrlAsync(endpoints),
+          auth.state,
+          credentials,
+        )
+      : await webAuthorization(auth, mode);
+  if (!code || version !== generation) return false;
+  if (!auth.codeVerifier)
+    throw new Error('Verificação de acesso indisponível.');
   const tokens = await exchangeCodeAsync(
     {
       clientId,
       redirectUri,
-      code: result.params.code,
+      code,
       extraParams: { code_verifier: auth.codeVerifier },
     },
     endpoints,
@@ -153,16 +180,26 @@ export async function signOut() {
   } finally {
     await clearSession();
   }
-  const callback = browser
-    ? webOrigin + '/auth/jwt/sign-in/'
-    : 'treinopp://auth/logout';
+  const revoke = refresh
+    ? revokeAsync(
+        { clientId, token: refresh, tokenTypeHint: TokenTypeHint.RefreshToken },
+        endpoints,
+      )
+    : Promise.resolve(true);
+  if (!browser) {
+    const revoked = await revoke;
+    if (!revoked || cleanup.some((r) => r.status === 'rejected')) {
+      throw new Error(
+        'Você saiu do app, mas a desconexão no servidor não foi confirmada.',
+      );
+    }
+    return;
+  }
+  const callback = webOrigin + '/auth/jwt/sign-in/';
   const params = new URLSearchParams({
     client_id: clientId,
     post_logout_redirect_uri: callback,
   });
-  const revoke = refresh
-    ? revokeAsync({ clientId, token: refresh }, endpoints)
-    : Promise.resolve(true);
   const [revoked, ended] = await Promise.allSettled([
     revoke,
     WebBrowser.openAuthSessionAsync(

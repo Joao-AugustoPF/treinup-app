@@ -13,6 +13,7 @@ import {
   onSessionEnd,
   type LoginMode,
 } from '../api/session';
+import type { StudentCredentials } from '../api/studentLogin';
 import { request } from '../api/client';
 import { asUser, type Account, type User } from '../api/types';
 
@@ -20,7 +21,10 @@ interface AuthContextType {
   user: User | null;
   isLoading: boolean;
   error: string | null;
-  login: (mode?: LoginMode) => Promise<boolean>;
+  login: (
+    mode: LoginMode,
+    credentials?: StudentCredentials,
+  ) => Promise<boolean>;
   refresh: () => Promise<User | null>;
   logout: () => Promise<void>;
 }
@@ -72,8 +76,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh]);
 
-  const login = async (mode: LoginMode = 'login') => {
-    if (!(await signIn(mode))) return false;
+  const login = async (mode: LoginMode, credentials?: StudentCredentials) => {
+    if (!(await signIn(mode, credentials))) return false;
     return Boolean(await refresh());
   };
 
