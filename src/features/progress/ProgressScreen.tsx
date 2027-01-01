@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
 import { useStudent } from '@/src/context/StudentContext';
@@ -7,26 +7,20 @@ import {
   AppText,
   Button,
   Card,
-  Field,
   Header,
   Icon,
   Screen,
   State,
   useColors,
 } from '@/src/ui';
-import { measurements, recordMeasurement } from '@/src/services/progress';
+import { measurements } from '@/src/services/progress';
 import {
   METRIC_UNITS,
   type MetricGroup,
   type MetricType,
   type MetricValues,
 } from '@/src/services/measurements';
-import {
-  METRIC_LABELS,
-  metricPoints,
-  parseMeasurement,
-  plotPoints,
-} from './metrics';
+import { METRIC_LABELS, metricPoints, plotPoints } from './metrics';
 
 const types = Object.keys(METRIC_UNITS) as MetricType[];
 const number = (value: number) =>
@@ -47,7 +41,7 @@ function Chart({ points }: { points: { date: Date; value: number }[] }) {
   if (points.length === 1) {
     return (
       <AppText color={colors.sub}>
-        Registre uma medida em outro dia para comparar.
+        A próxima avaliação permitirá comparar os resultados.
       </AppText>
     );
   }
@@ -124,12 +118,6 @@ function ProgressContent() {
   const [error, setError] = useState('');
   const [type, setType] = useState<MetricType>('weight');
   const [days, setDays] = useState<number | null>(90);
-  const [form, setForm] = useState(false);
-  const [formType, setFormType] = useState<MetricType>('weight');
-  const [input, setInput] = useState('');
-  const [saving, setSaving] = useState(false);
-  const submitting = useRef(false);
-  const [formError, setFormError] = useState('');
   const [allHistory, setAllHistory] = useState(false);
   const current = useRef<AbortController | null>(null);
 
@@ -169,33 +157,10 @@ function ProgressContent() {
     }, [load]),
   );
 
-  async function save() {
-    if (submitting.current) return;
-    const value = parseMeasurement(input, METRIC_UNITS[formType]);
-    if (value === null) {
-      setFormError('Informe uma medida válida.');
-      return;
-    }
-    submitting.current = true;
-    setSaving(true);
-    setFormError('');
-    try {
-      await recordMeasurement(academy, student, formType, value);
-      setInput('');
-      setForm(false);
-      setType(formType);
-      await load();
-    } catch {
-      setFormError(
-        'Não foi possível salvar a medida. Confira o valor e a conexão.',
-      );
-    } finally {
-      submitting.current = false;
-      setSaving(false);
-    }
-  }
-
-  const available = types.filter((t) => latest[t] !== undefined);
+  const available = types.flatMap((t) => {
+    const value = latest[t];
+    return value === undefined ? [] : [{ t, value }];
+  });
   const points = metricPoints(groups, type, days, new Date());
   const history = metricPoints(groups, type, null, new Date()).reverse();
   const change =
@@ -208,85 +173,6 @@ function ProgressContent() {
       onRefresh={() => void load()}
     >
       <Header title="Progresso" />
-      <Button
-        title={form ? 'Cancelar registro' : 'Registrar medida'}
-        icon={
-          form
-            ? 'solar:close-circle-bold-duotone'
-            : 'solar:add-circle-bold-duotone'
-        }
-        variant={form ? 'secondary' : 'primary'}
-        disabled={saving}
-        onPress={() => {
-          setForm((v) => !v);
-          setFormError('');
-        }}
-      />
-      {form && (
-        <Card style={{ gap: 12 }}>
-          <AppText size={19} weight="bold">
-            Nova medida
-          </AppText>
-          <AppText size={14} color={colors.sub}>
-            Selecione o tipo de medida
-          </AppText>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 8 }}
-          >
-            {types.map((t) => (
-              <Pressable
-                key={t}
-                accessibilityRole="button"
-                accessibilityState={{ selected: t === formType }}
-                disabled={saving}
-                onPress={() => {
-                  setFormType(t);
-                  setInput('');
-                  setFormError('');
-                }}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor:
-                      t === formType ? colors.soft : colors.muted,
-                    borderColor: t === formType ? colors.primary : colors.line,
-                  },
-                ]}
-              >
-                <AppText
-                  size={14}
-                  color={t === formType ? colors.primary : colors.text}
-                >
-                  {METRIC_LABELS[t]}
-                </AppText>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <Field
-            label={
-              METRIC_LABELS[formType] + ' (' + METRIC_UNITS[formType] + ')'
-            }
-            value={input}
-            onChangeText={setInput}
-            keyboardType="decimal-pad"
-            maxLength={12}
-            editable={!saving}
-          />
-          {!!formError && (
-            <AppText color={colors.danger} accessibilityRole="alert">
-              {formError}
-            </AppText>
-          )}
-          <Button
-            title="Salvar medida"
-            loading={saving}
-            disabled={saving || !input.trim()}
-            onPress={() => void save()}
-          />
-        </Card>
-      )}
       {loading && !groups.length ? (
         <State title="Carregando progresso" loading />
       ) : error ? (
@@ -297,16 +183,22 @@ function ProgressContent() {
         />
       ) : !available.length ? (
         <State
-          title="Nenhuma medida registrada"
-          message="Registre uma medida para acompanhar sua evolução."
+          title="Aguardando avaliação"
+          message="As medidas aparecem aqui quando seu treinador as registrar."
         />
       ) : (
         <>
-          <AppText size={20} weight="bold">
-            Últimas medidas
-          </AppText>
+          <View style={{ gap: 4 }}>
+            <AppText size={20} weight="bold">
+              Minhas medidas
+            </AppText>
+            <AppText size={14} color={colors.sub}>
+              Última atualização ·{' '}
+              {groups.at(-1)?.date.toLocaleDateString('pt-BR')}
+            </AppText>
+          </View>
           <View style={styles.grid}>
-            {available.map((t) => (
+            {available.map(({ t, value }) => (
               <Pressable
                 key={t}
                 accessibilityRole="button"
@@ -318,7 +210,7 @@ function ProgressContent() {
                 style={[
                   styles.metric,
                   {
-                    backgroundColor: colors.surface,
+                    backgroundColor: t === type ? colors.soft : colors.surface,
                     borderColor: t === type ? colors.primary : colors.line,
                   },
                 ]}
@@ -327,7 +219,7 @@ function ProgressContent() {
                   {METRIC_LABELS[t]}
                 </AppText>
                 <AppText size={23} weight="bold">
-                  {number(latest[t] ?? 0)}{' '}
+                  {number(value)}{' '}
                   <AppText size={14} color={colors.sub}>
                     {METRIC_UNITS[t]}
                   </AppText>
@@ -410,7 +302,7 @@ function ProgressContent() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   metric: {
     flexGrow: 1,

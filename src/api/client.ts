@@ -97,11 +97,19 @@ export async function request<T>(
 }
 
 export async function pages<T>(path: string, signal?: AbortSignal) {
-  const rows: T[] = [];
+  return (await collectPages<Page<T>>(path, signal)).items;
+}
+
+export async function collectPages<P extends Page<unknown>>(
+  path: string,
+  signal?: AbortSignal,
+) {
   const prefix = path + (path.includes('?') ? '&' : '?') + 'pageSize=100&page=';
-  for (let page = 0; ; page++) {
-    const result = await request<Page<T>>(prefix + page, { signal });
-    rows.push(...result.items);
-    if (result.items.length === 0 || rows.length >= result.total) return rows;
+  const result = await request<P>(prefix + 0, { signal });
+  for (let page = 1; result.items.length < result.total; page++) {
+    const next = await request<P>(prefix + page, { signal });
+    if (!next.items.length) break;
+    result.items.push(...next.items);
   }
+  return result;
 }

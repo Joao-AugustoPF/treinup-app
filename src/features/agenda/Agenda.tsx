@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View, StyleSheet, Pressable, Alert, Platform } from 'react-native';
 import {
   AppText,
@@ -31,6 +31,8 @@ import {
 } from './rules';
 
 export function Agenda() {
+  const { canTrain, status } = useStudent();
+  const router = useRouter();
   const { section: requested } = useLocalSearchParams<{ section?: string }>();
   const { profile } = useProfile();
   const [choice, setChoice] = useState<{
@@ -47,6 +49,19 @@ export function Agenda() {
   return (
     <Screen>
       <Header title="Agenda" />
+      {section && !canTrain && (
+        <Card>
+          <AppText weight="bold">{status}</AppText>
+          <AppText color={colors.sub}>
+            Novas reservas indisponíveis. Você pode cancelar as existentes.
+          </AppText>
+          <Button
+            title="Ver mensalidades"
+            variant="ghost"
+            onPress={() => router.push('/billing')}
+          />
+        </Card>
+      )}
       {(showClasses || showEvaluation) && (
         <View style={styles.tabs}>
           {(['aulas', 'avaliacoes'] as const)
@@ -312,11 +327,6 @@ function Classes() {
           </Card>
         );
       })}
-      {!canTrain && (
-        <AppText color={colors.sub}>
-          Seu plano precisa estar ativo para novas reservas.
-        </AppText>
-      )}
       <Button
         title="Atualizar aulas"
         variant="ghost"

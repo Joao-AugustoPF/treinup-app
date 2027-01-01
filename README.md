@@ -14,7 +14,7 @@ Aplicativo Expo para acompanhar aulas, agendamentos, treinos prescritos, séries
 
 A conta é a mesma do painel. Cada espaço só aparece se a API devolver o papel de aluno com o respectivo cadastro. A gestão da academia e do personal fica no painel. Ao trocar de espaço, as telas e os dados da sessão anterior são descartados.
 
-O aluno vinculado sem plano financeiro pode consultar o treino prescrito. Matrícula congelada ou trancada preserva o histórico e as cobranças existentes. Novos registros, reservas e autorizações de recorrência ficam indisponíveis durante a pausa. A API continua validando cada operação.
+O aluno consulta as medidas registradas pelo treinador responsável. A unidade escolhe o acesso a treinos e reservas em **Planos → Regras de matrícula → App do aluno**. Por padrão é preciso ter matrícula vigente, mensalidades emitidas até a data de vencimento e nenhuma parcela vencida em aberto. A unidade pode exigir só matrícula vigente ou aceitar o vínculo ativo. Conta, histórico e mensalidades continuam disponíveis para regularização. Matrícula congelada ou trancada preserva o histórico e as cobranças existentes. Novos registros, reservas e autorizações de recorrência ficam indisponíveis durante a pausa. A API continua validando cada operação.
 
 ## Preparação local
 

@@ -20,7 +20,7 @@ export function Training({ resource }: { resource: Section }) {
           {status}
         </AppText>
         <Button
-          title="Ver matrícula"
+          title="Ver mensalidades"
           variant="secondary"
           onPress={() => router.push('/billing')}
         />

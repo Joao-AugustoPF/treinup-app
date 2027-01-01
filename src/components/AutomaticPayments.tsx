@@ -32,7 +32,7 @@ type Plan = Api['Assinatura'];
 
 export function AutomaticPayments() {
   const c = useColors();
-  const { plans, academy, status, canTrain, reload } = useStudent();
+  const { plans, academy, status, canTrain, online, reload } = useStudent();
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -57,18 +57,26 @@ export function AutomaticPayments() {
         {plan.inicio.split('-').reverse().join('/')} a{' '}
         {plan.fim.split('-').reverse().join('/')}
       </AppText>
-      <Button
-        title={
-          expanded ? 'Fechar pagamento automático' : 'Pagamento automático'
-        }
-        variant="secondary"
-        disabled={busy}
-        onPress={() => {
-          if (!expanded) void reload();
-          setExpanded(!expanded);
-        }}
-      />
-      {expanded && (
+      {plan.ativa && plan.proximoVencimento && (
+        <AppText size={14} color={c.sub}>
+          Próximo vencimento ·{' '}
+          {plan.proximoVencimento.split('-').reverse().join('/')}
+        </AppText>
+      )}
+      {online && (
+        <Button
+          title={
+            expanded ? 'Fechar pagamento automático' : 'Pagamento automático'
+          }
+          variant="secondary"
+          disabled={busy}
+          onPress={() => {
+            if (!expanded) void reload();
+            setExpanded(!expanded);
+          }}
+        />
+      )}
+      {online && expanded && (
         <>
           {plans.length > 1 &&
             plans.map((p) => (

@@ -2628,7 +2628,7 @@ export interface paths {
         /** Consultar histórico privado do titular ou treinador responsável */
         get: operations["listarMetricas"];
         put?: never;
-        /** Registrar dados físicos do titular ou treinador responsável */
+        /** Registrar medida do aluno como treinador responsável */
         post: operations["registrarMetrica"];
         delete?: never;
         options?: never;
@@ -2651,7 +2651,7 @@ export interface paths {
         /** Consultar histórico privado do titular ou treinador responsável */
         get: operations["listarAvaliacoesFisicas"];
         put?: never;
-        /** Registrar dados físicos do titular ou treinador responsável */
+        /** Registrar avaliação física como treinador responsável */
         post: operations["registrarAvaliacaoFisica"];
         delete?: never;
         options?: never;
@@ -4325,6 +4325,13 @@ export interface components {
             canceladaEm?: string;
         };
         PaginaAssinatura: {
+            /**
+             * @description Situação atual para treinos e novas reservas no dia local da unidade.
+             * @enum {string}
+             */
+            acesso: "liberado" | "inativo" | "suspenso" | "sem_matricula" | "sem_mensalidade" | "em_atraso";
+            /** @description A unidade tem uma conta Mercado Pago conectada. */
+            pagamentoOnline: boolean;
             items: components["schemas"]["Assinatura"][];
             total: number;
         };
@@ -4652,6 +4659,12 @@ export interface components {
             manterFimNaTroca: boolean;
             exigirMotivo: boolean;
             exigirEmDia: boolean;
+            /**
+             * @description Acesso a treinos e reservas. Se omitido no PUT, preserva a regra da unidade.
+             * @default em_dia
+             * @enum {string}
+             */
+            acessoAluno: "em_dia" | "matricula" | "vinculo";
             recepcao: boolean;
         };
         PedidoMatricula: {

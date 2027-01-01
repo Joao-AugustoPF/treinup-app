@@ -87,33 +87,62 @@ test('só alunos aparecem e um vínculo misto não carrega identidade de treinad
   assert.ok(!('treinadorId' in vinculos[1]));
 });
 
-test('vínculo do personal sem assinatura não é tratado como inadimplente', () => {
-  assert.equal(membershipAccess([], day).canTrain, true);
+test('só a permissão explícita da unidade libera treinos e reservas', () => {
+  assert.equal(membershipAccess([], day, 'liberado').canTrain, true);
+  assert.equal(membershipAccess([], day, 'sem_matricula').canTrain, false);
+  assert.equal(membershipAccess([contract], day, undefined).canTrain, false);
+  for (const [code, label] of [
+    ['sem_mensalidade', 'Mensalidade ainda não emitida'],
+    ['em_atraso', 'Mensalidade em atraso'],
+    ['inativo', 'Cadastro inativo'],
+  ]) {
+    const access = membershipAccess([contract], day, code);
+    assert.equal(access.canTrain, false);
+    assert.equal(access.status, label);
+  }
   const expired = { ...contract, ativa: false, fim: '2026-12-29' };
-  assert.equal(membershipAccess([expired], day).canTrain, false);
-  assert.equal(membershipAccess([expired, contract], day).canTrain, true);
+  assert.equal(
+    membershipAccess([expired], day, 'sem_matricula').canTrain,
+    false,
+  );
+  assert.equal(
+    membershipAccess([expired, contract], day, 'liberado').canTrain,
+    true,
+  );
 });
 test('trancamento, congelamento, reativação, transferência e troca têm saídas próprias', () => {
   const paused = { ...contract, ativa: false, pausa: 'trancar' };
-  assert.equal(membershipAccess([paused], day).status, 'Matrícula trancada');
+  assert.equal(
+    membershipAccess([paused], day, 'suspenso').status,
+    'Matrícula trancada',
+  );
   const ice = { ...paused, pausa: 'congelar', retorno: '2027-01-07' };
-  assert.equal(membershipAccess([ice], day).canTrain, false);
-  assert.match(membershipAccess([ice], day).status, /07\/01\/2027/);
-  assert.equal(membershipAccess([ice, contract], day).canTrain, true);
+  assert.equal(membershipAccess([ice], day, 'suspenso').canTrain, false);
+  assert.match(membershipAccess([ice], day, 'suspenso').status, /07\/01\/2027/);
+  assert.equal(
+    membershipAccess([ice, contract], day, 'liberado').canTrain,
+    true,
+  );
   for (const [encerramento, nome] of [
     ['transferir', 'transferida'],
     ['trocar', 'substituído'],
   ]) {
     const prior = { ...contract, encerramento, ativa: false };
-    assert.ok(membershipAccess([prior], day).status.includes(nome));
+    assert.ok(
+      membershipAccess([prior], day, 'sem_matricula').status.includes(nome),
+    );
     assert.equal(
-      membershipAccess([prior, { ...contract, id: 2 }], day).canTrain,
+      membershipAccess([prior, { ...contract, id: 2 }], day, 'liberado')
+        .canTrain,
       true,
     );
   }
   assert.match(
-    membershipAccess([{ ...contract, ativa: false, inicio: '2027-01-02' }], day)
-      .status,
+    membershipAccess(
+      [{ ...contract, ativa: false, inicio: '2027-01-02' }],
+      day,
+      'sem_matricula',
+    ).status,
     /02\/01\/2027/,
   );
 });

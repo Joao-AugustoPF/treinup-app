@@ -31,8 +31,8 @@ import {
 } from './session';
 
 export default function WorkoutsScreen() {
-  const { academy, student } = useStudent();
-  return <WorkoutsContent key={academy + ':' + student} />;
+  const { academy, student, canTrain } = useStudent();
+  return <WorkoutsContent key={`${academy}:${student}:${canTrain}`} />;
 }
 
 function WorkoutsContent() {
@@ -72,19 +72,22 @@ function WorkoutsContent() {
           controller.signal,
         );
         if (controller.signal.aborted) return;
+        const visible = canTrain
+          ? result.items
+          : result.items.filter((item) => item.completed);
         setItems((prev) =>
           index === 0
-            ? result.items
+            ? visible
             : [
                 ...prev,
-                ...result.items.filter(
+                ...visible.filter(
                   (item) => !prev.some((p) => p.id === item.id),
                 ),
               ],
         );
         setPage(index);
         setTotal(result.total);
-        return result.items;
+        return visible;
       } catch {
         if (!controller.signal.aborted)
           setError('Não foi possível carregar os treinos.');
@@ -92,7 +95,7 @@ function WorkoutsContent() {
         if (!controller.signal.aborted) setLoading(false);
       }
     },
-    [academy, student],
+    [academy, student, canTrain],
   );
 
   useFocusEffect(
@@ -106,7 +109,12 @@ function WorkoutsContent() {
           const item =
             list?.find((row) => row.id === id) ??
             (await workoutDetails(academy, id, controller.signal));
-          if (controller.signal.aborted || item.alunoId !== student) return;
+          if (
+            controller.signal.aborted ||
+            item.alunoId !== student ||
+            (!canTrain && !item.completed)
+          )
+            return;
           setItems((prev) => [item, ...prev.filter((w) => w.id !== item.id)]);
           const index = nextExercise(item.exercises);
           if (item.exercises.length)
@@ -120,7 +128,7 @@ function WorkoutsContent() {
         controller.abort();
         request.current?.abort();
       };
-    }, [load, academy, student, workout]),
+    }, [load, academy, student, workout, canTrain]),
   );
 
   useEffect(() => {
@@ -199,9 +207,15 @@ function WorkoutsContent() {
         <Header title="Treinos" />
         {!canTrain && (
           <Card>
-            <AppText color={colors.warning}>
-              Matrícula: {status}. Você pode consultar seu histórico.
+            <AppText weight="bold">{status}</AppText>
+            <AppText color={colors.sub}>
+              Novos treinos indisponíveis. Seu histórico continua aqui.
             </AppText>
+            <Button
+              title="Ver mensalidades"
+              variant="ghost"
+              onPress={() => router.push('/billing')}
+            />
           </Card>
         )}
         {!!actionError && !active && (
@@ -218,10 +232,12 @@ function WorkoutsContent() {
             onRetry={() => void load()}
           />
         ) : !items.length ? (
-          <State
-            title="Nenhum treino disponível"
-            message="Seu treino aparecerá aqui quando for atribuído."
-          />
+          !canTrain ? null : (
+            <State
+              title="Nenhum treino disponível"
+              message="Seu treino aparecerá aqui quando for atribuído."
+            />
+          )
         ) : (
           items.map((item) => {
             const count = item.exercises.reduce((sum, e) => sum + e.sets, 0);
@@ -402,11 +418,6 @@ function WorkoutsContent() {
                     </AppText>
                   )}
                 </View>
-                {!canTrain && !current.completed && (
-                  <AppText color={colors.warning}>
-                    Matrícula: {status}. Registro indisponível.
-                  </AppText>
-                )}
                 <ExerciseImage
                   name={exercise.name}
                   moveId={exercise.movekit?.id}

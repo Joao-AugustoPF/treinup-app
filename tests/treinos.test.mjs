@@ -8,11 +8,7 @@ import {
   secondsLeft,
   workoutId,
 } from '../src/features/workouts/session.ts';
-import {
-  metricPoints,
-  parseMeasurement,
-  plotPoints,
-} from '../src/features/progress/metrics.ts';
+import { metricPoints, plotPoints } from '../src/features/progress/metrics.ts';
 
 test('retoma o primeiro exercício com série pendente', () => {
   assert.equal(
@@ -36,13 +32,6 @@ test('identificador de retomada aceita qualquer página sem converter valores in
   assert.equal(workoutId('27'), 27);
   for (const value of [undefined, '', '0', '-1', '2e3', '9007199254740992'])
     assert.equal(workoutId(value), null);
-});
-
-test('medidas aceitam vírgula e rejeitam valores inválidos', () => {
-  assert.equal(parseMeasurement('72,5', 'kg'), 72.5);
-  assert.equal(parseMeasurement('101', '%'), null);
-  for (const input of ['', '0', '0,0', '-1', '1e3', 'abc', '1,2,3'])
-    assert.equal(parseMeasurement(input, 'kg'), null);
 });
 
 test('gráfico respeita período, ausência de medidas e valores constantes', () => {

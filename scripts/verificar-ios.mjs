@@ -82,6 +82,8 @@ for (const key of ['EXPO_PUBLIC_TREINOPP_API', 'EXPO_PUBLIC_TREINOPP_ISSUER']) {
   assert.ok(bytes.includes(env[key]), key + ' ausente do pacote iOS');
 }
 for (const text of [
+  'Nova medida',
+  'Salvar medida',
   'appwrite',
   'EXPO_PUBLIC_APPWRITE',
   'http://127.0.0.1:18980',

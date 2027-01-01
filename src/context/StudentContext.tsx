@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AppState, View } from 'react-native';
-import { academyPath, pages, request } from '../api/client';
+import { academyPath, collectPages, request } from '../api/client';
 import type { Api } from '../api/types';
 import { localDate, membershipAccess } from '../services/plan';
 import { useTenant } from './TenantContext';
@@ -20,6 +20,8 @@ type StudentSpace = {
   student: number;
   name: string;
   timezone: string;
+  access: Api['PaginaAssinatura']['acesso'];
+  online: boolean;
   plans: Api['Assinatura'][];
 } & ReturnType<typeof membershipAccess>;
 
@@ -43,7 +45,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     const path = academyPath(academy);
     await Promise.all([
       request<Api['Academia']>(path, { signal: task.signal }),
-      pages<Api['Assinatura']>(
+      collectPages<Api['PaginaAssinatura']>(
         path + '/alunos/' + student + '/assinaturas',
         task.signal,
       ),
@@ -55,8 +57,14 @@ export function StudentProvider({ children }: { children: ReactNode }) {
           student,
           name: info.nome,
           timezone: info.fuso,
-          plans,
-          ...membershipAccess(plans, localDate(new Date(), info.fuso)),
+          plans: plans.items,
+          access: plans.acesso,
+          online: plans.pagamentoOnline,
+          ...membershipAccess(
+            plans.items,
+            localDate(new Date(), info.fuso),
+            plans.acesso,
+          ),
         });
         setFailed(false);
       })
@@ -82,7 +90,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   }, [student, reload]);
 
   if (!academy || !student) return children;
-  if (!space)
+  if (!space || space.academy !== String(academy) || space.student !== student)
     return (
       <Screen style={{ justifyContent: 'center' }}>
         <StatusBar style={colors.statusBarStyle} />
@@ -109,7 +117,13 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     );
   return (
     <Context.Provider
-      value={{ ...space, canTrain: !failed && space.canTrain, reload }}
+      value={{
+        ...space,
+        canTrain: !failed && space.canTrain,
+        online: !failed && space.online,
+        status: failed ? 'Acesso não confirmado' : space.status,
+        reload,
+      }}
     >
       {failed && (
         <View style={{ backgroundColor: colors.soft, padding: 12 }}>

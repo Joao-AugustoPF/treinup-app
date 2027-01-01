@@ -13,6 +13,11 @@ const money = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
   currency: 'BRL',
 });
+const period = new Intl.DateTimeFormat('pt-BR', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
 const labels = { pago: 'Pago', atrasado: 'Em atraso', pendente: 'Em aberto' };
 const methods = {
   pix: 'Pix',
@@ -34,7 +39,7 @@ export function Billing() {
 }
 function Invoices({ academy, student }: { academy: number; student: number }) {
   const c = useColors();
-  const { plans } = useStudent();
+  const { plans, canTrain, access, status, online, reload } = useStudent();
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Api['PaginaMensalidade']>();
   const [error, setError] = useState('');
@@ -60,10 +65,14 @@ function Invoices({ academy, student }: { academy: number; student: number }) {
       if (!controller.signal.aborted) setLoading(false);
     }
   }, [academy, student, page]);
+  const refresh = useCallback(() => {
+    void reload();
+    void load();
+  }, [reload, load]);
   useFocusEffect(
     useCallback(() => {
       active.current = true;
-      void load();
+      refresh();
       const listener = AppState.addEventListener('change', (state) => {
         if (state === 'active') void load();
       });
@@ -72,7 +81,7 @@ function Invoices({ academy, student }: { academy: number; student: number }) {
         current.current?.abort();
         listener.remove();
       };
-    }, [load]),
+    }, [load, refresh]),
   );
   async function pay(id: number) {
     if (pending.current) return;
@@ -95,22 +104,46 @@ function Invoices({ academy, student }: { academy: number; student: number }) {
     } finally {
       pending.current = false;
       setPaying(false);
-      if (active.current) void load();
+      if (active.current) refresh();
     }
   }
   return (
     <>
-      {!!plans.length && (
-        <Card>
+      <Card>
+        {plans.length ? (
           <AutomaticPayments />
-        </Card>
-      )}
-      <Button
-        title="Atualizar mensalidades"
-        variant="secondary"
-        disabled={loading}
-        onPress={() => void load()}
-      />
+        ) : (
+          <AppText weight="bold" size={18}>
+            {status}
+          </AppText>
+        )}
+        {!canTrain && (
+          <AppText color={c.sub}>
+            {access === 'em_atraso' && online
+              ? 'Confira as parcelas em atraso para voltar a treinar.'
+              : 'Fale com a equipe para liberar treinos e reservas.'}
+          </AppText>
+        )}
+      </Card>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <AppText weight="bold" size={20}>
+          Histórico
+        </AppText>
+        <Button
+          title="Atualizar"
+          variant="ghost"
+          disabled={loading}
+          onPress={refresh}
+        />
+      </View>
       {!!notice && (
         <AppText color={c.sub} accessibilityLiveRegion="polite">
           {notice}
@@ -120,15 +153,20 @@ function Invoices({ academy, student }: { academy: number; student: number }) {
         <State
           title="Mensalidades indisponíveis"
           message={error}
-          onRetry={() => void load()}
+          onRetry={refresh}
         />
       ) : loading && !data ? (
         <State title="Carregando mensalidades" loading />
       ) : data?.items.length === 0 ? (
-        <State title="Nenhuma mensalidade emitida" />
+        <AppText color={c.sub}>Nenhuma mensalidade emitida.</AppText>
       ) : (
         data?.items.map((row) => (
           <Card key={row.id}>
+            <AppText color={c.sub} weight="semibold">
+              {period.format(
+                new Date(row.competencia.slice(0, 7) + '-01T00:00:00Z'),
+              )}
+            </AppText>
             <View
               style={{
                 flexDirection: 'row',
@@ -159,6 +197,8 @@ function Invoices({ academy, student }: { academy: number; student: number }) {
             </AppText>
             {row.status === 'pago' ? (
               <Receipt academy={academy} id={row.id} />
+            ) : !online ? (
+              <AppText color={c.sub}>Pagamento direto com a equipe.</AppText>
             ) : (
               <Button
                 title="Pagar com Mercado Pago"
@@ -233,7 +273,7 @@ function Receipt({ academy, id }: { academy: number; id: number }) {
     <View style={{ gap: 6 }}>
       <Button
         title={open ? 'Ocultar detalhes' : 'Ver pagamento'}
-        variant="secondary"
+        variant="ghost"
         onPress={() => setOpen(!open)}
       />
       {open && <AppText>{result || 'Consultando…'}</AppText>}

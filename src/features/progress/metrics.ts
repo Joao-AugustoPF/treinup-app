@@ -57,12 +57,3 @@ export function plotPoints(values: number[], width: number, height: number) {
         : height - ((value - min) / (max - min)) * height,
   }));
 }
-
-export function parseMeasurement(input: string, unit: string) {
-  const normalized = input.trim().replace(',', '.');
-  if (!/^\d+(\.\d+)?$/.test(normalized)) return null;
-  const value = Number(normalized);
-  if (!Number.isFinite(value) || value <= 0 || (unit === '%' && value > 100))
-    return null;
-  return value;
-}

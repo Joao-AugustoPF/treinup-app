@@ -85,7 +85,7 @@ function useSection<T>(
 }
 
 export function useOverview() {
-  const { academy, student, timezone, reload } = useStudent();
+  const { academy, student, timezone, canTrain, reload } = useStudent();
   const { profile } = useProfile();
   const showTrain = profile?.privacy.showWorkouts ?? true;
   const classes = profile?.privacy.showClasses ?? true;
@@ -96,7 +96,7 @@ export function useOverview() {
       (signal: AbortSignal) => training(academy, student, timezone, signal),
       [academy, student, timezone],
     ),
-    showTrain,
+    showTrain && canTrain,
   );
   const booking = useSection(
     useCallback(
