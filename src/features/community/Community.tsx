@@ -4,6 +4,7 @@ import {
   FlatList,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   View,
@@ -457,7 +458,11 @@ export function Community() {
         keyExtractor={(p) => String(p.id)}
         initialNumToRender={4}
         windowSize={5}
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{
+          paddingBottom: 40,
+          // A faixa de treinadores reaparece ao voltar dos comentários.
+          ...(Platform.OS === 'web' && { overflowAnchor: 'none' }),
+        }}
         refreshing={loading && !!posts.length && pageRequested === 0}
         onRefresh={refreshFeed}
         ListHeaderComponent={
