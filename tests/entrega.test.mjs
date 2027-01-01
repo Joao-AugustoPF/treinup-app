@@ -125,3 +125,61 @@ test('aplicativo e dependências sem o SDK anterior', () => {
   for (const file of ['package.json', 'yarn.lock', 'app.config.js', 'app.json'])
     assert.doesNotMatch(readFileSync(file, 'utf8'), /appwrite/i, file);
 });
+
+test('TestFlight mantém o login do aluno no pacote da ficha Apple e o cadastro fechado', (t) => {
+  const original = process.env;
+  t.after(() => {
+    process.env = original;
+  });
+
+  const { expo } = JSON.parse(readFileSync('app.json', 'utf8'));
+  const { build, submit, cli } = JSON.parse(readFileSync('eas.json', 'utf8'));
+  const profile = build.testflight;
+  assert.equal(cli.appVersionSource, 'remote');
+  assert.equal(profile.extends, 'production');
+  assert.equal(build.production.autoIncrement, true);
+  assert.equal(profile.distribution, 'store');
+  assert.equal(profile.ios.buildConfiguration, 'Release');
+  assert.equal(submit.testflight.ios.ascAppId, '6748577565');
+  const env = {
+    ...build.production.env,
+    ...profile.env,
+    EAS_BUILD_PROFILE: 'testflight',
+    EAS_BUILD_PLATFORM: 'ios',
+  };
+  process.env = { ...env };
+  const config = configure({ config: expo });
+  assert.equal(config.ios.bundleIdentifier, 'com.treinopp.app');
+  assert.equal(config.scheme, 'treinopp');
+  assert.equal(
+    config.ios.infoPlist.NSAppTransportSecurity.NSAllowsArbitraryLoads,
+    false,
+  );
+  assert.equal(env.EXPO_PUBLIC_TREINOPP_CADASTRO, 'fechado');
+
+  for (const invalid of [
+    { TREINOPP_LOCAL: '1' },
+    { EXPO_PUBLIC_TREINOPP_CADASTRO: 'aberto' },
+    { EXPO_PUBLIC_TREINOPP_API: 'https://api.example.org' },
+    { EXPO_PUBLIC_TREINOPP_ISSUER: 'https://login.treinopp.com/realms/outro' },
+  ]) {
+    process.env = { ...env, ...invalid };
+    assert.throws(
+      () => configure({ config: expo }),
+      /API local|CADASTRO|TestFlight/,
+    );
+  }
+  process.env = { ...env };
+  delete process.env.EXPO_PUBLIC_TREINOPP_CADASTRO;
+  assert.throws(() => configure({ config: expo }), /CADASTRO/);
+  process.env = { ...env };
+  for (const wrong of [
+    { scheme: 'outro' },
+    { ios: { ...expo.ios, bundleIdentifier: 'br.com.outro' } },
+  ]) {
+    assert.throws(
+      () => configure({ config: { ...expo, ...wrong } }),
+      /TestFlight/,
+    );
+  }
+});

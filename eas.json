@@ -30,9 +30,24 @@
         "EXPO_PUBLIC_TREINOPP_ISSUER": "https://login.treinopp.com/realms/treinopp"
       },
       "autoIncrement": true
+    },
+    "testflight": {
+      "extends": "production",
+      "distribution": "store",
+      "env": {
+        "EXPO_PUBLIC_TREINOPP_CADASTRO": "fechado"
+      },
+      "ios": {
+        "buildConfiguration": "Release"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "testflight": {
+      "ios": {
+        "ascAppId": "6748577565"
+      }
+    }
   }
 }

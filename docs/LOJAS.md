@@ -1,38 +1,84 @@
-# TreinOPP · App do aluno
+# TreinOPP · Alunos no iOS
 
-## Texto para as lojas
+[Versão na Apple](https://appstoreconnect.apple.com/apps/6748577565/distribution/ios/version/inflight) · [TestFlight](https://appstoreconnect.apple.com/apps/6748577565/testflight) · [Privacidade](https://appstoreconnect.apple.com/apps/6748577565/distribution/privacy)
 
-**Nome**
+| Campo | Valor |
+| --- | --- |
+| Nome | TreinOPP |
+| Subtítulo | Treinos, aulas e progresso |
+| Idioma e categoria | Português (Brasil) · Saúde e fitness |
+| Bundle ID · SKU | `com.treinopp.app` · `Tre-SA` |
+| Download | Gratuito no Brasil, lançamento manual após homologação |
+| Suporte | https://painel.treinopp.com/suporte/ |
+| Política | https://painel.treinopp.com/privacy-policy/ |
+| Exclusão | https://painel.treinopp.com/how-delete-account/ |
+| Palavras-chave | academia,musculação,exercícios,séries,carga,repetições,ficha,agenda,reserva,personal,aluno |
 
-TreinOPP
+## Página do produto
 
-**Subtítulo**
+**Texto promocional**
 
-Seu treino, aulas e progresso
-
-**Descrição curta**
-
-Consulte treinos, registre séries e reserve aulas com sua academia ou personal.
+Do primeiro exercício à última série, acompanhe a ficha do seu treinador, registre as cargas e reserve sua próxima aula.
 
 **Descrição**
 
-Abra o TreinOPP para ver o que está programado para hoje. Consulte a ficha que seu treinador preparou, veja as orientações de cada exercício e registre repetições e carga. Se precisar parar, retome o treino de onde parou.
+Abra o TreinOPP para ver o treino do dia e os próximos horários da sua academia ou do seu personal.
 
-Na agenda, confira os próximos horários, reserve uma vaga ou cancele uma reserva. Em Progresso, acompanhe seu histórico. Você também pode responder às fichas enviadas pela equipe e marcar no mapa corporal o que quer mostrar ao treinador.
+**Treine no seu ritmo**
 
-Para começar, crie sua conta, confirme seu e-mail e use o convite da academia ou do personal. Se você treina em mais de um espaço, troque de espaço pelo perfil. Os recursos disponíveis dependem do seu vínculo.
+Consulte as orientações de cada exercício, registre repetições e cargas e acompanhe o intervalo entre as séries. Se precisar parar, retome de onde ficou.
 
-## Conferência antes do envio
+**Organize sua semana**
 
-- Identificador nos dois sistemas `com.treinopp.app`. Confira o número da versão e da compilação no artefato assinado.
-- Use a origem HTTPS do painel com os caminhos `/privacy-policy/` e `/how-delete-account/`. Confira a versão publicada, o contato de suporte e o responsável pelos protocolos. A solicitação de exclusão é analisada pela equipe.
-- Prepare uma conta de demonstração com e-mail confirmado, convite já aceito e dados de teste. Inclua uma ficha com dois exercícios, uma aula com vagas, um treino anterior e uma ficha de triagem. Deixe pagamentos e mensagens externas desligados para essa conta.
-- Informe o acesso de demonstração no campo privado de revisão da loja. Confira que a conta não exige acesso à caixa postal do operador. Não inclua credenciais na descrição, no repositório ou nas capturas.
-- Instale a versão assinada e capture a tela inicial, o registro de séries, a agenda e o progresso. Use somente dados fictícios. As prévias do navegador servem para revisar a interface. Gere as imagens de publicação no app do aparelho.
+Confira horários, reserve aulas, acompanhe a fila de espera e cancele uma reserva quando seus planos mudarem.
 
-## Roteiro para a pessoa que vai avaliar o app
+**Veja sua evolução**
 
-1. Entre com a conta de demonstração e retorne ao TreinOPP.
-2. Abra **Treinos**, registre uma série e volte à tela inicial. Retome a ficha e confira os valores.
-3. Abra **Agenda**, reserve uma aula e cancele a reserva.
-4. Confira o histórico em **Progresso**. Em **Perfil**, abra **Privacidade** para ver como solicitar a exclusão.
+Revisite treinos concluídos e acompanhe suas medidas. Quando o treinador enviar uma ficha de triagem, você pode respondê-la no app e marcar regiões no mapa corporal.
+
+O TreinOPP é para alunos de academias e profissionais que usam a plataforma. Entre com uma conta existente. Se precisar de acesso ou de um convite, fale com sua equipe. Os recursos disponíveis dependem do seu vínculo.
+
+## Compilação para TestFlight
+
+A [compilação 1.0.0 (6)](https://expo.dev/accounts/joaoaugustopfpf/projects/treinopp/builds/86f7f496-8d6a-41c9-bb96-6a2cd9c6681d) está no grupo interno **TreinOPP · Homologação**. A distribuição automática está desligada. O App Store Connect recebeu a versão de teste e a ficha está em preparação.
+
+O perfil `testflight` herda os servidores públicos do perfil de produção e mantém o cadastro fechado. O perfil `piloto` é interno e serve a outro tipo de instalação. O número de compilação é remoto. Não troque o projeto Expo, o ID da Apple nem o retorno `treinopp://auth/callback`.
+
+1. Rode `npm run test:contract` com o projeto do painel ao lado. Depois rode `npm test`, `npm run typecheck`, `npm run lint` e `npm run check:ios`. O último comando verifica as permissões e a exportação de JavaScript para iOS. A compilação nativa ocorre em macOS.
+2. Confira a cota e o perfil de distribuição. Para uma **nova** versão autorizada use `eas build --platform ios --profile testflight --freeze-credentials --non-interactive`. Aguarde o resultado e confira o número gerado. Não envie uma versão que a Apple já recebeu.
+3. Quando a chave de envio do app estiver vinculada, use `eas submit --platform ios --profile testflight --id ID_DA_COMPILACAO` com o ID verificado. O [envio pelo Expo](https://docs.expo.dev/submit/ios/) coloca a compilação no App Store Connect. Acompanhe o processamento e os avisos da Apple. A escolha de testadores e o envio à revisão são separados.
+4. Mantenha as chaves e os acessos de revisão fora do repositório, das capturas e dos artefatos de compilação. Não habilite cadastro, recuperação, mensagens externas ou cobranças para a demonstração.
+
+## Homologação
+
+Use um aluno dedicado da TreinOPP Demo, já vinculado, sem permissões de equipe e sem mensalidades. Informe as credenciais apenas nos campos privados da Apple. Confira o acesso novamente antes da revisão. Reserve exclusão definitiva para uma conta descartável em ambiente de QA.
+
+- Entre pelo navegador, cancele e repita. Confira o retorno ao app e a persistência ao reabrir. Teste o convite com uma segunda conta em homologação.
+- Em **Treinos**, registre uma série, reinicie e retome a ficha. Abra a demonstração, se disponível, e verifique o descanso. Reserve uma aula de teste em **Agenda** e cancele. Confira o histórico em **Progresso**.
+- Teste negação de acesso à câmera, seleção de foto, remoção, recusa de notificações e saída. Confira **Perfil → Privacidade → Solicitar exclusão da conta** até a confirmação. Valide a triagem com dados fictícios e recuse a autorização em um segundo ensaio.
+- Teste rede indisponível, textos maiores, VoiceOver e ambas as aparências em iPhone e iPad. Verifique suporte e privacidade antes de entrar. Não declare recursos de acessibilidade sem validar todas as tarefas centrais.
+
+## Capturas em retrato
+
+Use o app rodando em aparelho ou simulador iOS. Capture Início, Treinos com uma ficha aberta, Registro de série, Agenda e Progresso. Prefira dados de demonstração, sem notificações pessoais nem informações de saúde. Mantenha os originais. As cinco imagens antigas de gestão já foram desvinculadas, mas permanecem na biblioteca da Apple. Não reaproveite imagens da versão antiga, Android ou navegador.
+
+| Destino da ficha | Dimensões em pixels |
+| --- | --- |
+| iPhone com Dynamic Island, tela média | 1179 × 2556 ou 1206 × 2622 |
+| iPad, tela de 13 polegadas | 2048 × 2732 ou 2064 × 2752 |
+
+Consulte as [especificações de capturas da Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/) no dia do envio.
+
+## Conferência das declarações
+
+A equipe responsável precisa conferir os dados efetivamente retidos na API, no Keycloak, nos provedores e nos SDKs antes de publicar as respostas de [privacidade da Apple](https://developer.apple.com/app-store/app-privacy-details/).
+
+| Uso observado | O que conferir |
+| --- | --- |
+| Conta, vínculo, perfil e convites | Nome, e-mail, identificador de usuário e foto de perfil associados à conta. Verificar telefone e endereço conforme o cadastro feito fora do app. |
+| Treinos, histórico e triagem opcional | Atividade física e saúde, inclusive medidas e marcações corporais. Verificar finalidade e autorizações para personalização e qualquer compartilhamento com provedores de IA. |
+| Agenda, comunidade e avisos | Reservas, interações, preferências e identificador de dispositivo para notificações. Só administrador e treinador publicam na comunidade. Conferir denúncia, bloqueio, filtragem e resposta a incidentes. |
+| Mensalidades | Histórico de compras e identificadores dos pagamentos. O checkout é externo. Confirmar os tipos de serviço vendidos antes de habilitar cobranças. |
+| Suporte, logs e diagnóstico | Conferir o que é enviado, associado à conta, retido ou compartilhado. Não presumir coleta de falhas, desempenho, mensagens, localização ou rastreamento publicitário com base na ficha antiga. |
+
+Revise classificação etária, direitos de conteúdo e restrições por território. Confira as licenças de fotos, exercícios e vídeos. O README registra as atribuições conhecidas. Verifique o relatório de privacidade e o SDK do binário assinado, inclusive as dependências nativas. Veja as [diretrizes de revisão](https://developer.apple.com/app-store/review/guidelines/), os [requisitos de envio](https://developer.apple.com/app-store/submitting/) e as [orientações do Expo sobre manifestos](https://docs.expo.dev/guides/apple-privacy/).

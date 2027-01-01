@@ -9,7 +9,8 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "eslint app src components constants hooks types tests plugins app.config.js --max-warnings 0",
+    "lint": "eslint app src components constants hooks types tests plugins scripts/verificar-ios.mjs app.config.js --max-warnings 0",
+    "check:ios": "node scripts/verificar-ios.mjs",
     "test:contract": "node ../treinopp/backend/clientes/verificar.mjs ../treinopp/backend/api/openapi.yaml types/treinopp-api.d.ts"
   },
   "dependencies": {

@@ -27,16 +27,21 @@ module.exports = ({ config }) => {
     join(process.cwd(), 'google-services.json');
   const local = process.env.TREINOPP_LOCAL === '1';
   const profile = process.env.EAS_BUILD_PROFILE;
-  const release = ['preview', 'piloto', 'production'].includes(profile);
+  const release = ['preview', 'piloto', 'production', 'testflight'].includes(
+    profile,
+  );
   const registration = process.env.EXPO_PUBLIC_TREINOPP_CADASTRO ?? 'aberto';
   if (!['aberto', 'fechado'].includes(registration)) {
     throw new Error(
       'EXPO_PUBLIC_TREINOPP_CADASTRO deve ser aberto ou fechado.',
     );
   }
-  if (profile === 'piloto' && registration !== 'fechado') {
+  if (
+    ['piloto', 'testflight'].includes(profile) &&
+    registration !== 'fechado'
+  ) {
     throw new Error(
-      'O perfil piloto exige EXPO_PUBLIC_TREINOPP_CADASTRO=fechado.',
+      `O perfil ${profile} exige EXPO_PUBLIC_TREINOPP_CADASTRO=fechado.`,
     );
   }
   if (release && local) {
@@ -45,6 +50,18 @@ module.exports = ({ config }) => {
   if (release) {
     productionServer('EXPO_PUBLIC_TREINOPP_API');
     productionServer('EXPO_PUBLIC_TREINOPP_ISSUER');
+    if (
+      profile === 'testflight' &&
+      (process.env.EXPO_PUBLIC_TREINOPP_API !== 'https://api.treinopp.com' ||
+        process.env.EXPO_PUBLIC_TREINOPP_ISSUER !==
+          'https://login.treinopp.com/realms/treinopp' ||
+        config.ios?.bundleIdentifier !== 'com.treinopp.app' ||
+        config.scheme !== 'treinopp')
+    ) {
+      throw new Error(
+        'Confira os domínios e a identidade do TreinOPP para o TestFlight.',
+      );
+    }
     if (existsSync(google) && process.env.EAS_BUILD_PLATFORM !== 'ios') {
       const clients = JSON.parse(readFileSync(google, 'utf8')).client;
       if (
@@ -62,6 +79,15 @@ module.exports = ({ config }) => {
   }
   return {
     ...config,
+    ios: {
+      ...config.ios,
+      infoPlist: {
+        ...config.ios?.infoPlist,
+        ...(release && {
+          NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
+        }),
+      },
+    },
     android: {
       ...config.android,
       ...(release && {

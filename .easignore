@@ -46,7 +46,7 @@ yarn-error.*
 .env*.local
 .env
 .env.*
-!.env.example
+/.git/
 
 # typescript
 *.tsbuildinfo
@@ -56,3 +56,19 @@ app-example
 # Injetar arquivos de serviço com o ambiente de build
 /google-services.json
 /GoogleService-Info.plist
+
+# Capturas antigas, configurações do editor e artefatos locais
+/Atividades.png
+/Perfil.png
+/Progresso.png
+/.vscode/
+/.github/
+/docs/
+*.ipa
+*.apk
+*.aab
+*.cer
+*.provisionprofile
+*.xcarchive/
+*.dSYM/
+*.log

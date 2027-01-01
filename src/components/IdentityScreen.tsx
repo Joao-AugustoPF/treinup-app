@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useRef, useState } from 'react';
 import {
   Image,
+  Linking,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -208,7 +209,7 @@ export function IdentityScreen(props: { register?: boolean }) {
           />
         ) : (
           <AppText color="#CED9E6" size={14} style={styles.pilot}>
-            Piloto fechado. Entre com uma conta existente.
+            Use a conta vinculada à sua academia ou ao seu personal.
           </AppText>
         )}
         <View style={styles.links}>
@@ -222,6 +223,25 @@ export function IdentityScreen(props: { register?: boolean }) {
             loading={busy === 'invite'}
             onPress={() => enter('invite')}
           />
+          {!registrationOpen &&
+            [
+              { title: 'Ajuda', path: 'suporte' },
+              { title: 'Privacidade', path: 'privacy-policy' },
+            ].map(({ title, path }) => (
+              <Button
+                key={path}
+                title={title}
+                accessibilityHint="Abre uma página do TreinOPP no navegador."
+                variant="ghost"
+                foreground="#CED9E6"
+                disabled={!!busy}
+                onPress={() =>
+                  void Linking.openURL(
+                    'https://painel.treinopp.com/' + path + '/',
+                  ).catch(() => setError('Não foi possível abrir a página.'))
+                }
+              />
+            ))}
           {registrationOpen && (
             <Button
               title="Esqueci minha senha"
