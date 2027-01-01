@@ -8,6 +8,7 @@ import {
   Card,
   Header,
   Icon,
+  IconButton,
   Screen,
   State,
   useColors,
@@ -51,54 +52,81 @@ export default function NotificationsScreen() {
       setBusy(false);
     }
   }
-  return (
-    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
-      <Header title="Notificações" onBack={() => router.back()} />
-      <AppText color={c.sub}>
-        {unreadCount ? unreadCount + ' não lidas' : 'Tudo em dia'}
-      </AppText>
-      {!!notifications.length && (
-        <View style={{ gap: 8 }}>
+  function confirmation(id: string) {
+    return (
+      <View style={{ gap: 6 }}>
+        <AppText weight="semibold">
+          {id === 'all' ? 'Excluir todos os avisos?' : 'Excluir este aviso?'}
+        </AppText>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Button
-            title="Marcar todas como lidas"
-            variant="secondary"
-            disabled={busy || loading || !unreadCount}
-            onPress={() => void run(markAllAsRead)}
-          />
-          <Button
-            title="Limpar avisos"
+            title="Cancelar"
             variant="ghost"
-            disabled={busy || loading}
-            onPress={() => setConfirm('all')}
+            disabled={busy}
+            onPress={() => setConfirm(null)}
           />
-        </View>
-      )}
-      {confirm && (
-        <Card>
-          <AppText weight="semibold">
-            {confirm === 'all'
-              ? 'Excluir todos os avisos?'
-              : 'Excluir este aviso?'}
-          </AppText>
           <Button
             title="Excluir"
             variant="danger"
             disabled={busy}
             onPress={() =>
               void run(() =>
-                confirm === 'all'
-                  ? clearAllNotifications()
-                  : clearNotification(confirm),
+                id === 'all' ? clearAllNotifications() : clearNotification(id),
               )
             }
           />
-          <Button
-            title="Cancelar"
-            variant="ghost"
-            onPress={() => setConfirm(null)}
-          />
-        </Card>
-      )}
+        </View>
+      </View>
+    );
+  }
+  return (
+    <Screen
+      refreshing={refreshing}
+      onRefresh={() => void refresh()}
+      style={{ gap: 10 }}
+    >
+      <Header
+        title="Notificações"
+        onBack={() => router.back()}
+        right={
+          notifications.length ? (
+            <IconButton
+              name="solar:trash-bin-trash-bold"
+              label="Limpar avisos"
+              disabled={busy || loading}
+              color={c.sub}
+              onPress={() => setConfirm('all')}
+            />
+          ) : undefined
+        }
+      />
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          justifyContent: 'space-between',
+        }}
+      >
+        <AppText color={c.sub}>
+          {unreadCount
+            ? unreadCount + (unreadCount === 1 ? ' não lida' : ' não lidas')
+            : 'Tudo em dia'}
+        </AppText>
+        {unreadCount > 0 && (
+          <Pressable
+            style={{ minHeight: 44, justifyContent: 'center' }}
+            accessibilityRole="button"
+            disabled={busy || loading}
+            onPress={() => void run(markAllAsRead)}
+          >
+            <AppText weight="semibold" color={c.primary}>
+              Marcar todas como lidas
+            </AppText>
+          </Pressable>
+        )}
+      </View>
+      {confirm === 'all' && <Card>{confirmation('all')}</Card>}
       {error && (
         <State
           title="Falha ao atualizar avisos"
@@ -123,43 +151,88 @@ export default function NotificationsScreen() {
               borderLeftColor: item.read ? c.line : c.primary,
             }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                item.title + (item.read ? ', lido' : ', não lido')
-              }
-              disabled={busy || item.read}
-              onPress={() => void run(() => markAsRead(item.id))}
-              style={{ gap: 5 }}
+            <View
+              style={{
+                flexDirection: 'row',
+                alignItems: 'flex-start',
+                marginRight: -8,
+              }}
             >
-              <View
-                style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  item.title +
+                  ', ' +
+                  item.message +
+                  (item.read ? ', lido' : ', não lido')
+                }
+                accessibilityHint={
+                  item.postId ? 'Abre a publicação e os comentários' : undefined
+                }
+                disabled={busy || (item.read && !item.postId)}
+                onPress={() =>
+                  void run(async () => {
+                    if (!item.read) await markAsRead(item.id);
+                    if (item.postId)
+                      router.push({
+                        pathname: '/comments',
+                        params: { post: String(item.postId) },
+                      });
+                  })
+                }
+                style={{ gap: 5, flex: 1 }}
               >
-                <Icon
-                  name="solar:bell-bold"
-                  color={
-                    item.type === 'error'
-                      ? c.danger
-                      : item.type === 'warning'
-                        ? c.warning
-                        : c.primary
-                  }
-                />
-                <AppText weight="semibold" size={16} style={{ flex: 1 }}>
-                  {item.title}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    gap: 10,
+                    alignItems: 'center',
+                  }}
+                >
+                  <Icon
+                    name={
+                      item.postId
+                        ? 'solar:chat-round-dots-bold-duotone'
+                        : 'solar:bell-bold'
+                    }
+                    color={
+                      item.type === 'error'
+                        ? c.danger
+                        : item.type === 'warning'
+                          ? c.warning
+                          : c.primary
+                    }
+                  />
+                  <AppText weight="semibold" size={16} style={{ flex: 1 }}>
+                    {item.title}
+                  </AppText>
+                </View>
+                <AppText color={c.sub}>{item.message}</AppText>
+                {item.postId && (
+                  <AppText weight="semibold" size={14} color={c.primary}>
+                    Ver publicação →
+                  </AppText>
+                )}
+                <AppText size={12} color={c.sub}>
+                  {item.createdAt.toLocaleString('pt-BR', {
+                    day: 'numeric',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
                 </AppText>
-              </View>
-              <AppText color={c.sub}>{item.message}</AppText>
-              <AppText size={12} color={c.sub}>
-                {item.createdAt.toLocaleString('pt-BR')}
-              </AppText>
-            </Pressable>
-            <Button
-              title="Excluir aviso"
-              variant="ghost"
-              onPress={() => setConfirm(item.id)}
-              disabled={busy}
-            />
+              </Pressable>
+              <IconButton
+                name="mingcute:close-line"
+                label={'Excluir aviso ' + item.title}
+                color={c.sub}
+                onPress={() => setConfirm(item.id)}
+                disabled={busy}
+              />
+            </View>
+            {confirm === item.id && (
+              <View style={{ marginTop: 12 }}>{confirmation(item.id)}</View>
+            )}
           </Card>
         ))
       )}

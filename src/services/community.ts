@@ -122,3 +122,54 @@ export function removePost(academy: string, id: number) {
     method: 'DELETE',
   });
 }
+
+export type Comment = Api['ComentarioSocial'];
+
+function postPath(academy: string, id: number) {
+  if (!Number.isSafeInteger(id) || id < 1)
+    throw new Error('Publicação inválida.');
+  return academyPath(academy, '/comunidade/publicacoes/' + id);
+}
+
+export function getPost(academy: string, id: number, signal: AbortSignal) {
+  return request<Post>(postPath(academy, id), { signal });
+}
+
+export function comments(
+  academy: string,
+  id: number,
+  page: number,
+  signal: AbortSignal,
+) {
+  return request<Api['PaginaComentarioSocial']>(
+    postPath(academy, id) + '/comentarios?pageSize=20&page=' + page,
+    { signal },
+  );
+}
+
+export function commentOnPost(
+  academy: string,
+  id: number,
+  text: string,
+  idempotencyKey: string,
+) {
+  const body: Api['NovoComentarioSocial'] = { conteudo: text.trim() };
+  return request<Comment>(postPath(academy, id) + '/comentarios', {
+    method: 'POST',
+    body,
+    idempotencyKey,
+  });
+}
+
+export function removeComment(academy: string, post: number, id: number) {
+  return request<void>(postPath(academy, post) + '/comentarios/' + id, {
+    method: 'DELETE',
+  });
+}
+
+export function reportComment(academy: string, post: number, id: number) {
+  return request<void>(
+    postPath(academy, post) + '/comentarios/' + id + '/denuncia',
+    { method: 'PUT' },
+  );
+}

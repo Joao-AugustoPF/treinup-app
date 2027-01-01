@@ -2537,7 +2537,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Abrir uma publicação visível da academia */
+        get: operations["obterPublicacao"];
         put?: never;
         post?: never;
         /** Excluir publicação como autor ou administrador */
@@ -2719,6 +2720,75 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comunidade/publicacoes/{publicacaoId}/comentarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        /** Listar os comentários visíveis do mais recente para o mais antigo */
+        get: operations["listarComentarios"];
+        put?: never;
+        /** Comentar uma vez por chave e avisar o autor da publicação */
+        post: operations["criarComentario"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comunidade/publicacoes/{publicacaoId}/comentarios/{comentarioId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+                /** @description Identificador do comentário na publicação. */
+                comentarioId: components["parameters"]["comentarioId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Excluir como autor do comentário, responsável pela publicação ou administrador */
+        delete: operations["excluirComentario"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/academias/{id}/comunidade/publicacoes/{publicacaoId}/comentarios/{comentarioId}/denuncia": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+                /** @description Identificador do comentário na publicação. */
+                comentarioId: components["parameters"]["comentarioId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Denunciar e ocultar o comentário para o leitor */
+        put: operations["denunciarComentario"];
+        post?: never;
+        /** Manter o comentário e encerrar suas denúncias pendentes como administrador */
+        delete: operations["revisarDenunciaComentario"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3854,6 +3924,11 @@ export interface components {
             lida: boolean;
             /** Format: date-time */
             criadoEm: string;
+            /**
+             * Format: int64
+             * @description Publicação da academia que recebeu a curtida ou o comentário.
+             */
+            publicacaoId?: number;
         };
         Comunicado: {
             /** Format: int64 */
@@ -4961,6 +5036,8 @@ export interface components {
             curtida: boolean;
             /** @description Somente para administração quando há uma denúncia pendente. */
             denunciada?: boolean;
+            comentarios: number;
+            comentariosDenunciados?: boolean;
         };
         /** @description Administrador ou treinador pode publicar texto ou mídia e notificar seguidores. Aluno ativo com perfil público deve enviar uma imagem própria e pode incluir legenda de até 1.000 caracteres, sem disparar avisos. Sem nome no perfil, retorna 409 com perfil_sem_nome. */
         NovaPublicacao: {
@@ -5063,6 +5140,22 @@ export interface components {
         };
         PaginaBloqueioSocial: {
             items: components["schemas"]["BloqueioSocial"][];
+            total: number;
+        };
+        NovoComentarioSocial: {
+            conteudo: string;
+        };
+        ComentarioSocial: {
+            /** Format: int64 */
+            id: number;
+            conteudo: string;
+            /** Format: date-time */
+            criadoEm: string;
+            autor: components["schemas"]["AutorPublicacao"];
+            denunciado?: boolean;
+        };
+        PaginaComentarioSocial: {
+            items: components["schemas"]["ComentarioSocial"][];
             total: number;
         };
         Prescricao: {
@@ -5518,6 +5611,8 @@ export interface components {
         planoAtivo: boolean;
         notaId: number;
         publicacaoId: number;
+        /** @description Identificador do comentário na publicação. */
+        comentarioId: number;
         EquipamentoTreinoId: number;
     };
     requestBodies: never;
@@ -12135,6 +12230,36 @@ export interface operations {
             500: components["responses"]["Erro500"];
         };
     };
+    obterPublicacao: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Publicacao"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
     excluirPublicacao: {
         parameters: {
             query?: never;
@@ -12630,6 +12755,167 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PaginaBloqueioSocial"];
                 };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    listarComentarios: {
+        parameters: {
+            query?: {
+                /** @description Índice da página, a partir de zero. */
+                page?: components["parameters"]["page"];
+                /** @description Quantidade por página. */
+                pageSize?: components["parameters"]["pageSize"];
+            };
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginaComentarioSocial"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    criarComentario: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NovoComentarioSocial"];
+            };
+        };
+        responses: {
+            /** @description Operação concluída. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComentarioSocial"];
+                };
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    excluirComentario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+                /** @description Identificador do comentário na publicação. */
+                comentarioId: components["parameters"]["comentarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    denunciarComentario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+                /** @description Identificador do comentário na publicação. */
+                comentarioId: components["parameters"]["comentarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Erro400"];
+            401: components["responses"]["Erro401"];
+            403: components["responses"]["Erro403"];
+            404: components["responses"]["Erro404"];
+            409: components["responses"]["Erro409"];
+            500: components["responses"]["Erro500"];
+        };
+    };
+    revisarDenunciaComentario: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identificador da academia. */
+                id: components["parameters"]["id"];
+                publicacaoId: components["parameters"]["publicacaoId"];
+                /** @description Identificador do comentário na publicação. */
+                comentarioId: components["parameters"]["comentarioId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operação concluída. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Erro400"];
             401: components["responses"]["Erro401"];

@@ -25,6 +25,11 @@ export async function loadInboxPage(requested: number, load: Load) {
       title: n.titulo,
       message: n.mensagem,
       read: n.lida,
+      ...(n.publicacaoId &&
+      Number.isSafeInteger(n.publicacaoId) &&
+      n.publicacaoId > 0
+        ? { postId: n.publicacaoId }
+        : {}),
       createdAt: new Date(n.criadoEm),
     })),
   };

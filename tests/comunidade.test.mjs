@@ -114,3 +114,75 @@ test('o JPEG gerado no Android mantém bytes e tipo no upload, sem alterar outro
   await api.uploadImage(14, uri);
   assert.equal(sent[1].body.type, '');
 });
+
+test('avisos levam à publicação mesmo lidos, sem redirecionar avisos comuns', async () => {
+  const page = await loadInboxPage(0, async () => ({
+    items: [15, undefined, 0, -5, 1.25].map((publicacaoId, id) => ({
+      id,
+      publicacaoId,
+      lida: true,
+      criadoEm: '2027-01-01T00:00:00Z',
+    })),
+    total: 5,
+    naoLidas: 0,
+  }));
+  assert.deepEqual(
+    page.notifications.map((item) => item.postId),
+    [15, undefined, undefined, undefined, undefined],
+  );
+});
+
+test('comentários mantêm a academia, a página e a chave de reenvio', async () => {
+  const { outputText } = ts.transpileModule(
+    readFileSync(
+      new URL('../src/services/community.ts', import.meta.url),
+      'utf8',
+    ),
+    {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    },
+  );
+  const api = {},
+    sent = [];
+  const client = {
+    academyPath: (academy, path) => '/' + academy + path,
+    request: async (path, options) => {
+      sent.push([
+        options.method ?? 'GET',
+        path,
+        options.body?.conteudo,
+        options.idempotencyKey,
+      ]);
+      if (sent.length === 3) throw Error('timeout');
+    },
+  };
+  runInNewContext(outputText, {
+    exports: api,
+    require: (name) => (name === '../api/client' ? client : {}),
+  });
+  const post = '/21/comunidade/publicacoes/39';
+  assert.throws(() => api.getPost('21', NaN));
+  await api.getPost('21', 39);
+  await api.comments('21', 39, 2);
+  const send = () => api.commentOnPost('21', 39, '  Bom treino! ', 'teste');
+  await assert.rejects(send, /timeout/);
+  await send();
+  await api.reportComment('21', 39, 7);
+  await api.removeComment('21', 39, 8);
+  assert.deepEqual(
+    sent.map(([method, path]) => [method, path]),
+    [
+      ['GET', post],
+      ['GET', post + '/comentarios?pageSize=20&page=2'],
+      ['POST', post + '/comentarios'],
+      ['POST', post + '/comentarios'],
+      ['PUT', post + '/comentarios/7/denuncia'],
+      ['DELETE', post + '/comentarios/8'],
+    ],
+  );
+  assert.deepEqual(sent[2], sent[3]);
+  assert.deepEqual(sent[2].slice(2), ['Bom treino!', 'teste']);
+});

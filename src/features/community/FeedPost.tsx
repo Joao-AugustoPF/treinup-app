@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import {
   Alert,
@@ -23,6 +24,8 @@ type Props = {
 
 export function FeedPost({ post, own, timezone, options, like }: Props) {
   const c = useColors();
+  const router = useRouter();
+  const count = post.comentarios ?? 0;
   const [expanded, setExpanded] = useState(false);
   const [failedUri, setFailedUri] = useState<string>();
   const failed = !!failedUri && failedUri === post.image;
@@ -170,6 +173,37 @@ export function FeedPost({ post, own, timezone, options, like }: Props) {
             {curtidas
               ? curtidas + (curtidas === 1 ? ' curtida' : ' curtidas')
               : 'Curtir'}
+          </AppText>
+        </Pressable>
+        <Pressable
+          accessibilityLabel={
+            count +
+            (count === 1 ? ' comentário' : ' comentários') +
+            ', abrir conversa'
+          }
+          accessibilityRole="button"
+          onPress={() =>
+            router.push({
+              pathname: '/comments',
+              params: { post: String(post.id) },
+            })
+          }
+          style={[
+            styles.action,
+            { flexDirection: 'row', gap: 6, marginLeft: 4 },
+          ]}
+        >
+          <Svg width={25} height={25} viewBox="0 0 24 24">
+            <Path
+              d="M21.5 11.5a9.5 9.5 0 0 1-9.5 9.3 10 10 0 0 1-4.2-.9L2 21.5l1.6-5.6a9.2 9.2 0 0 1-1.1-4.4 9.5 9.5 0 0 1 19 0Z"
+              stroke={c.text}
+              strokeWidth={1.8}
+              fill="none"
+              strokeLinejoin="round"
+            />
+          </Svg>
+          <AppText weight="semibold" size={14}>
+            {count || 'Comentar'}
           </AppText>
         </Pressable>
         <View style={{ flex: 1 }} />
