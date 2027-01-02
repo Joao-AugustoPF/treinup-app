@@ -33,7 +33,7 @@ import {
 } from '@/src/services/community';
 import { AppText, Button, Header, Screen, State, useColors } from '@/src/ui';
 import { useResource } from '../agenda/useResource';
-import { Avatar } from './Media';
+import { Avatar } from '@/src/components/Avatar';
 
 export function Comments() {
   const { academy } = useStudent();

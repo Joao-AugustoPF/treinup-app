@@ -33,8 +33,17 @@ const config = JSON.parse(
     ['ignore', 'pipe', 'inherit'],
   ),
 );
-const { infoPlist, entitlements } = config._internal.modResults.ios;
+const { infoPlist, entitlements, expoPlist } = config._internal.modResults.ios;
 assert.equal(config.version, expo.version);
+assert.equal(profile.channel, 'piloto');
+assert.equal(build.piloto.channel, profile.channel);
+assert.notEqual(build.production.channel, profile.channel);
+assert.equal(expoPlist.EXUpdatesEnabled, true);
+assert.equal(expoPlist.EXUpdatesRuntimeVersion, config.version);
+assert.equal(
+  expoPlist.EXUpdatesURL,
+  'https://u.expo.dev/' + expo.extra.eas.projectId,
+);
 assert.equal(config.ios.bundleIdentifier, 'com.treinopp.app');
 assert.equal(submit.testflight.ios.ascAppId, '6748577565');
 assert.equal(infoPlist.CFBundleDisplayName, 'TreinOPP');

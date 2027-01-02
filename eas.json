@@ -17,6 +17,7 @@
     },
     "piloto": {
       "extends": "preview",
+      "channel": "piloto",
       "env": {
         "EXPO_PUBLIC_TREINOPP_API": "https://api.treinopp.com",
         "EXPO_PUBLIC_TREINOPP_ISSUER": "https://login.treinopp.com/realms/treinopp",
@@ -33,6 +34,7 @@
     },
     "testflight": {
       "extends": "production",
+      "channel": "piloto",
       "distribution": "store",
       "env": {
         "EXPO_PUBLIC_TREINOPP_CADASTRO": "fechado"

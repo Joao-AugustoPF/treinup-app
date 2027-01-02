@@ -4,11 +4,20 @@ import type { Api } from '../api/types';
 export type Schedule = {
   id: number;
   date: string;
+  end: string;
   trainerId: number;
   location: string;
   status: 'booked' | 'completed' | 'cancelled';
 };
-export type Trainer = { id: number; name: string; specialty: string };
+export type Trainer = {
+  id: number;
+  name: string;
+  photo?: number;
+  specialties: string[];
+  bio?: string;
+  credentials: string[];
+  weekdays?: number[];
+};
 export type Slot = { inicio: string; fim: string; local: string };
 
 export async function evaluationSchedule(
@@ -25,6 +34,7 @@ export async function evaluationSchedule(
     events: events.map((e): Schedule => ({
       id: e.id,
       date: e.inicio,
+      end: e.fim,
       location: e.local,
       trainerId: e.treinadorId,
       status: e.canceladaEm
@@ -47,7 +57,11 @@ export async function evaluationTrainers(
   return rows.map((t) => ({
     id: t.id,
     name: t.nome,
-    specialty: t.especialidades?.join(', ') || 'Treinador',
+    photo: t.fotoAgendaId,
+    specialties: t.especialidades ?? [],
+    bio: t.biografia?.trim(),
+    credentials: t.certificacoes ?? [],
+    weekdays: t.diasAvaliacao,
   }));
 }
 

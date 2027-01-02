@@ -49,6 +49,25 @@ O perfil `testflight` herda os servidores públicos do perfil de produção e ma
 3. Quando a chave de envio do app estiver vinculada, use `eas submit --platform ios --profile testflight --id ID_DA_COMPILACAO` com o ID verificado. O [envio pelo Expo](https://docs.expo.dev/submit/ios/) coloca a compilação no App Store Connect. Acompanhe o processamento e os avisos da Apple. A escolha de testadores e o envio à revisão são separados.
 4. Mantenha as chaves e os acessos de revisão fora do repositório, das capturas e dos artefatos de compilação. Não habilite cadastro, recuperação, mensagens externas ou cobranças para a demonstração.
 
+## EAS Update do piloto
+
+Os perfis `testflight` e `piloto` recebem atualizações pelo canal `piloto`. As compilações iOS 12 e Android 4 e 5 saíram sem esse suporte. Cada plataforma precisa de uma primeira compilação com `expo-updates` instalado. O runtime acompanha `expo.version`. Ao trocar módulos nativos, permissões ou configuração nativa, altere a versão e gere uma compilação compatível antes de distribuir mudanças que dependem dela.
+
+Para atualizar apenas JavaScript e recursos, use os servidores do perfil `testflight`. O comando de atualização não herda o campo `env` do perfil de compilação. Confira o cadastro fechado e os dois domínios no pacote antes de enviá-lo. No PowerShell, exporte em uma pasta nova e use a mesma pasta na publicação autorizada.
+
+```powershell
+$perfis = (Get-Content -Raw eas.json | ConvertFrom-Json).build
+$env:EAS_BUILD_PROFILE = 'testflight'
+$env:EXPO_PUBLIC_TREINOPP_API = $perfis.production.env.EXPO_PUBLIC_TREINOPP_API
+$env:EXPO_PUBLIC_TREINOPP_ISSUER = $perfis.production.env.EXPO_PUBLIC_TREINOPP_ISSUER
+$env:EXPO_PUBLIC_TREINOPP_CADASTRO = $perfis.testflight.env.EXPO_PUBLIC_TREINOPP_CADASTRO
+$pasta = 'dist/piloto-' + (Get-Date -Format 'yyyyMMddHHmmss')
+node node_modules/expo/bin/cli export --platform ios --platform android --dump-assetmap --output-dir $pasta
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao exportar o piloto.' }
+```
+
+Após a validação, use `eas update --channel piloto --environment production --platform all --input-dir $pasta --skip-bundler --message "Descrição da mudança"`. Confirme no Expo o grupo, as duas plataformas e a versão do runtime. A publicação do aplicativo não implanta a API nem o painel.
+
 ## Homologação
 
 Use um aluno dedicado da TreinOPP Demo, já vinculado, sem permissões de equipe e sem mensalidades. Informe as credenciais apenas nos campos privados da Apple. Confira o acesso novamente antes da revisão. Reserve exclusão definitiva para uma conta descartável em ambiente de QA.

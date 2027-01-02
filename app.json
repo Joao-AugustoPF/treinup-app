@@ -3,6 +3,10 @@
     "name": "TreinOPP",
     "slug": "treinopp",
     "version": "1.0.0",
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": {
+      "url": "https://u.expo.dev/e5c10cc4-5b16-4d17-9cf6-7e598a44e558"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "treinopp",

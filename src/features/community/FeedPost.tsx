@@ -12,7 +12,7 @@ import Svg, { Path } from 'react-native-svg';
 import { exportImage } from './shareImage';
 import { AppText, Icon, useColors } from '@/src/ui';
 import type { Post } from '@/src/services/community';
-import { Avatar } from './Media';
+import { Avatar } from '@/src/components/Avatar';
 
 type Props = {
   post: Post;

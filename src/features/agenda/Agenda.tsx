@@ -1,6 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { View, StyleSheet, Pressable, Alert, Platform } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  Alert,
+  Platform,
+  type ScrollViewInstance,
+} from 'react-native';
 import {
   AppText,
   Button,
@@ -31,7 +38,8 @@ import {
 } from './rules';
 
 export function Agenda() {
-  const { canTrain, status } = useStudent();
+  const { canTrain, status, academy, student } = useStudent();
+  const scroll = useRef<ScrollViewInstance>(null);
   const router = useRouter();
   const { section: requested } = useLocalSearchParams<{ section?: string }>();
   const { profile } = useProfile();
@@ -47,7 +55,7 @@ export function Agenda() {
   const section = visibleSection(wanted, showClasses, showEvaluation);
   const colors = useColors();
   return (
-    <Screen>
+    <Screen scrollRef={scroll}>
       <Header title="Agenda" />
       {section && !canTrain && (
         <Card>
@@ -94,7 +102,12 @@ export function Agenda() {
         section === 'aulas' ? (
           <Classes />
         ) : (
-          <Evaluations />
+          <Evaluations
+            key={academy + ':' + student}
+            showResult={() =>
+              scroll.current?.scrollTo({ y: 0, animated: false })
+            }
+          />
         )
       ) : (
         <State

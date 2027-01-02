@@ -2,12 +2,13 @@ import {
   ActivityIndicator,
   RefreshControl,
   ScrollView,
+  type ScrollViewInstance,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useColors } from '@/hooks/useColors';
 import { Icon } from './Icon';
 import { Button, IconButton } from './controls';
@@ -15,6 +16,7 @@ import { AppText } from './typography';
 type SectionProps = { children: ReactNode; style?: StyleProp<ViewStyle> };
 type ScreenProps = SectionProps & {
   scroll?: boolean;
+  scrollRef?: Ref<ScrollViewInstance>;
   scrollEnabled?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -23,6 +25,7 @@ type ScreenProps = SectionProps & {
 export function Screen({
   children,
   scroll = true,
+  scrollRef,
   scrollEnabled = true,
   refreshing = false,
   onRefresh,
@@ -55,6 +58,7 @@ export function Screen({
     >
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           style={{ flex: 1 }}
           scrollEnabled={scrollEnabled}
           keyboardShouldPersistTaps="handled"

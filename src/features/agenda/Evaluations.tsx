@@ -1,88 +1,194 @@
-import { useCallback, useState } from 'react';
-import { Alert, Platform, StyleSheet, View, ScrollView } from 'react-native';
-import { AppText, Button, Card, State, useColors } from '@/src/ui';
+import { useCallback, useRef, useState } from 'react';
+import {
+  Alert,
+  Keyboard,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Avatar } from '@/src/components/Avatar';
 import { useStudent } from '@/src/context/StudentContext';
 import {
-  availableSlots,
-  book,
   cancel,
   evaluationSchedule,
   evaluationTrainers,
   type Schedule,
-  type Slot,
+  type Trainer,
 } from '@/src/services/schedule';
-import { hour, upcomingDates } from './dates';
+import { AppText, Button, Card, Icon, State, useColors } from '@/src/ui';
+import { hour } from './dates';
+import { EvaluationBooking } from './EvaluationBooking';
+import { TrainerDirectory } from './TrainerDirectory';
 import { useResource } from './useResource';
 
-export function Evaluations() {
+type Booking = { trainer: Trainer; editing?: Schedule };
+
+function timeOf(event: Schedule, timezone: string) {
+  const date = new Intl.DateTimeFormat('pt-BR', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: timezone,
+  }).format(new Date(event.date));
+  return (
+    date +
+    ' · ' +
+    hour(event.date, timezone) +
+    ' às ' +
+    hour(event.end, timezone)
+  );
+}
+
+function Appointment({
+  event,
+  trainer,
+  disabled,
+  pending,
+  reschedule,
+  remove,
+}: {
+  event: Schedule;
+  trainer?: Trainer;
+  disabled: boolean;
+  pending: boolean;
+  reschedule: () => void;
+  remove: () => void;
+}) {
+  const { timezone, canTrain } = useStudent();
+  const c = useColors();
+  const booked = event.status === 'booked';
+  const name = trainer?.name ?? 'Avaliação física';
+  return (
+    <Card
+      style={[
+        styles.card,
+        booked && { backgroundColor: c.soft, borderColor: c.soft },
+      ]}
+    >
+      <View style={styles.row}>
+        <Avatar name={name} photo={trainer?.photo} size={booked ? 52 : 40} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <AppText
+            size={13}
+            weight="semibold"
+            color={booked ? c.primary : c.sub}
+          >
+            {booked
+              ? 'Avaliação agendada'
+              : event.status === 'cancelled'
+                ? 'Cancelada'
+                : 'Realizada'}
+          </AppText>
+          <AppText size={17} weight="bold">
+            {name}
+          </AppText>
+        </View>
+      </View>
+      <View style={{ gap: 6 }}>
+        <View style={styles.line}>
+          <Icon name="solar:calendar-bold-duotone" size={18} color={c.sub} />
+          <AppText weight="medium" style={{ flex: 1 }}>
+            {timeOf(event, timezone)}
+          </AppText>
+        </View>
+        <View style={styles.line}>
+          <Icon name="solar:map-point-bold-duotone" size={18} color={c.sub} />
+          <AppText color={c.sub} style={{ flex: 1 }}>
+            {event.location}
+          </AppText>
+        </View>
+      </View>
+      {booked && (
+        <View style={styles.actions}>
+          {canTrain && trainer && trainer.weekdays?.length !== 0 && (
+            <Button
+              title="Remarcar"
+              variant="secondary"
+              icon="solar:pen-2-linear"
+              disabled={disabled}
+              onPress={reschedule}
+              style={{ backgroundColor: c.surface, borderColor: c.surface }}
+            />
+          )}
+          <Button
+            title="Cancelar"
+            accessibilityHint="Pede confirmação para cancelar a avaliação"
+            variant="ghost"
+            foreground={c.danger}
+            disabled={disabled}
+            loading={pending}
+            onPress={remove}
+          />
+        </View>
+      )}
+    </Card>
+  );
+}
+
+export function Evaluations({ showResult }: { showResult: () => void }) {
   const { academy, student, timezone, canTrain } = useStudent();
-  const colors = useColors();
-  const load = useCallback(
-    async (signal: AbortSignal) => {
-      const [schedule, trainers] = await Promise.all([
-        evaluationSchedule(academy, student, signal),
-        evaluationTrainers(academy, signal),
-      ]);
-      return { events: schedule.events, trainers };
-    },
+  const c = useColors();
+  const loadEvents = useCallback(
+    (signal: AbortSignal) => evaluationSchedule(academy, student, signal),
     [academy, student],
   );
-  const resource = useResource(load);
-  const [editing, setEditing] = useState<Schedule | null>(null);
-  const [choosing, setChoosing] = useState(false);
-  const [trainer, setTrainer] = useState<number>();
-  const [day, setDay] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  const slotLoad = useCallback(
-    (signal: AbortSignal) =>
-      trainer && day
-        ? availableSlots(academy, trainer, day, signal)
-        : Promise.resolve([]),
-    [academy, trainer, day],
+  const loadTrainers = useCallback(
+    (signal: AbortSignal) => evaluationTrainers(academy, signal),
+    [academy],
   );
-  const slots = useResource(slotLoad);
-  const dates = upcomingDates(timezone);
-  function begin(event?: Schedule) {
-    setEditing(event ?? null);
-    setTrainer(event?.trainerId);
-    setDay(dates[0]);
-    setChoosing(true);
+  const schedule = useResource(loadEvents);
+  const trainers = useResource(loadTrainers);
+  const [booking, setBooking] = useState<Booking>();
+  const [history, setHistory] = useState(false);
+  const [pending, setPending] = useState<number>();
+  const cancelling = useRef(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const events = schedule.data?.events ?? [];
+  const upcoming = events
+    .filter((e) => e.status === 'booked')
+    .sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  const past = events
+    .filter((e) => e.status !== 'booked')
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  const team = new Map(trainers.data?.map((t) => [t.id, t]));
+  function begin(trainer: Trainer, editing?: Schedule) {
+    if (!canTrain || cancelling.current) return;
+    Keyboard.dismiss();
+    setNotice(undefined);
     setError(undefined);
-  }
-  async function save(slot: Slot) {
-    if (!trainer || busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await book(academy, trainer, slot, editing ?? undefined);
-      setChoosing(false);
-      await resource.refresh();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Não foi possível agendar.');
-    } finally {
-      setBusy(false);
-    }
+    setBooking({ trainer, editing });
   }
   async function remove(event: Schedule) {
-    setBusy(true);
+    if (cancelling.current) return;
+    cancelling.current = true;
+    setPending(event.id);
+    setNotice(undefined);
     setError(undefined);
     try {
       await cancel(academy, event.id);
-      await resource.refresh();
+      setNotice('Avaliação cancelada.');
+      showResult();
+      await schedule.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível cancelar.');
     } finally {
-      setBusy(false);
+      cancelling.current = false;
+      setPending(undefined);
     }
   }
   function confirmCancel(event: Schedule) {
+    const summary = [team.get(event.trainerId)?.name, timeOf(event, timezone)]
+      .filter(Boolean)
+      .join('\n');
     if (Platform.OS === 'web') {
-      if (globalThis.confirm('Cancelar avaliação?')) void remove(event);
+      if (globalThis.confirm('Cancelar avaliação?\n' + summary))
+        void remove(event);
       return;
     }
-    Alert.alert('Cancelar avaliação?', undefined, [
-      { text: 'Voltar', style: 'cancel' },
+    Alert.alert('Cancelar avaliação?', summary, [
+      { text: 'Manter', style: 'cancel' },
       {
         text: 'Cancelar avaliação',
         style: 'destructive',
@@ -90,140 +196,122 @@ export function Evaluations() {
       },
     ]);
   }
-  const trainerName = (id: number) =>
-    resource.data?.trainers.find((t) => t.id === id)?.name ?? 'Treinador';
-  const dateLabel = (date: string) =>
-    new Intl.DateTimeFormat('pt-BR', {
-      timeZone: timezone,
-      dateStyle: 'medium',
-    }).format(new Date(date));
+  function appointment(event: Schedule) {
+    const trainer = team.get(event.trainerId);
+    return (
+      <Appointment
+        key={event.id}
+        event={event}
+        trainer={trainer}
+        disabled={pending !== undefined || schedule.loading}
+        pending={pending === event.id}
+        reschedule={() => trainer && begin(trainer, event)}
+        remove={() => confirmCancel(event)}
+      />
+    );
+  }
   return (
     <View style={styles.stack}>
-      {error && <AppText color={colors.danger}>{error}</AppText>}
-      {choosing ? (
-        <Card style={styles.stack}>
-          <AppText size={20} weight="bold">
-            {editing ? 'Remarcar avaliação' : 'Agendar avaliação'}
-          </AppText>
-          <AppText color={colors.sub}>
-            Escolha o treinador, a data e um horário livre.
-          </AppText>
-          {resource.data?.trainers.map((t) => (
-            <Button
-              key={t.id}
-              title={t.name + ' · ' + t.specialty}
-              variant={trainer === t.id ? 'primary' : 'secondary'}
-              disabled={!!editing && editing.trainerId !== t.id}
-              onPress={() => setTrainer(t.id)}
-            />
-          ))}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.row}
+      {!!error && (
+        <AppText accessibilityRole="alert" color={c.danger}>
+          {error}
+        </AppText>
+      )}
+      {!!notice && (
+        <AppText
+          weight="semibold"
+          accessibilityLiveRegion="polite"
+          color={c.success}
+        >
+          {notice}
+        </AppText>
+      )}
+      {schedule.loading && !schedule.data && (
+        <State title="Carregando avaliações" loading />
+      )}
+      {schedule.error && (
+        <State
+          title="Falha ao carregar avaliações"
+          message={schedule.error}
+          onRetry={() => void schedule.refresh()}
+        />
+      )}
+      {!schedule.error && upcoming.map(appointment)}
+      {trainers.error && (
+        <State
+          title="Falha ao carregar profissionais"
+          message={trainers.error}
+          onRetry={() => void trainers.refresh()}
+        />
+      )}
+      {canTrain && trainers.loading && !trainers.data && (
+        <State title="Buscando profissionais" loading />
+      )}
+      {canTrain && trainers.data && !trainers.error && (
+        <TrainerDirectory trainers={trainers.data} choose={begin} />
+      )}
+      {!canTrain && !schedule.loading && !schedule.error && !events.length && (
+        <State title="Nenhuma avaliação agendada" />
+      )}
+      {!!past.length && (
+        <View style={{ gap: 12 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: history }}
+            onPress={() => setHistory(!history)}
+            style={[styles.history, { borderTopColor: c.line }]}
           >
-            {dates.map((d) => (
-              <Button
-                key={d}
-                title={d.slice(8) + '/' + d.slice(5, 7)}
-                variant={day === d ? 'primary' : 'secondary'}
-                onPress={() => setDay(d)}
-              />
-            ))}
-          </ScrollView>
-          {trainer && day ? (
-            <>
-              {slots.loading && <State title="Consultando horários" loading />}
-              {slots.error && (
-                <State
-                  title="Falha ao consultar horários"
-                  message={slots.error}
-                  onRetry={() => void slots.refresh()}
-                />
-              )}
-              {!slots.loading && slots.data?.length === 0 && (
-                <State title="Sem horários livres nesta data" />
-              )}
-              <View style={styles.row}>
-                {slots.data?.map((slot) => (
-                  <Button
-                    key={slot.inicio}
-                    title={hour(slot.inicio, timezone)}
-                    variant="secondary"
-                    disabled={busy || slots.loading || !canTrain}
-                    onPress={() => void save(slot)}
-                  />
-                ))}
-              </View>
-            </>
-          ) : null}
-          <Button
-            title="Voltar às avaliações"
-            variant="ghost"
-            disabled={busy}
-            onPress={() => setChoosing(false)}
-          />
-        </Card>
-      ) : (
-        <>
-          <Button
-            title="Agendar avaliação"
-            disabled={!canTrain || busy || !resource.data}
-            onPress={() => begin()}
-          />
-          {resource.loading && !resource.data && (
-            <State title="Carregando avaliações" loading />
-          )}
-          {resource.error && (
-            <State
-              title="Falha ao carregar avaliações"
-              message={resource.error}
-              onRetry={() => void resource.refresh()}
+            <AppText weight="semibold" style={{ flex: 1 }}>
+              Histórico de avaliações ({past.length})
+            </AppText>
+            <Icon
+              name={
+                history
+                  ? 'eva:arrow-ios-upward-fill'
+                  : 'eva:arrow-ios-downward-fill'
+              }
+              color={c.sub}
+              size={20}
             />
-          )}
-          {resource.data?.events.length === 0 && (
-            <State title="Nenhuma avaliação agendada" />
-          )}
-          {resource.data?.events.map((event) => (
-            <Card key={event.id} style={styles.stack}>
-              <AppText weight="bold" size={18}>
-                {trainerName(event.trainerId)}
-              </AppText>
-              <AppText color={colors.sub}>
-                {dateLabel(event.date)} · {hour(event.date, timezone)} ·{' '}
-                {event.location}
-              </AppText>
-              <AppText color={colors.sub}>
-                {event.status === 'booked'
-                  ? 'Agendada'
-                  : event.status === 'cancelled'
-                    ? 'Cancelada'
-                    : 'Realizada'}
-              </AppText>
-              {event.status === 'booked' && (
-                <>
-                  <Button
-                    title="Remarcar"
-                    variant="secondary"
-                    disabled={busy || !canTrain}
-                    onPress={() => begin(event)}
-                  />
-                  <Button
-                    title="Cancelar avaliação"
-                    variant="danger"
-                    disabled={busy}
-                    onPress={() => confirmCancel(event)}
-                  />
-                </>
-              )}
-            </Card>
-          ))}
-        </>
+          </Pressable>
+          {history && past.map(appointment)}
+        </View>
+      )}
+      {booking && canTrain && (
+        <EvaluationBooking
+          {...booking}
+          close={() => setBooking(undefined)}
+          onSaved={() => {
+            setNotice(
+              booking.editing
+                ? 'Avaliação remarcada.'
+                : 'Avaliação confirmada.',
+            );
+            setBooking(undefined);
+            showResult();
+            void schedule.refresh();
+          }}
+        />
       )}
     </View>
   );
 }
 const styles = StyleSheet.create({
-  stack: { gap: 12 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  stack: { gap: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  history: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    borderTopWidth: 1,
+    gap: 8,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 14,
+  },
+  card: { gap: 14 },
 });

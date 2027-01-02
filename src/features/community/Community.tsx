@@ -37,7 +37,7 @@ import {
   State,
   useColors,
 } from '@/src/ui';
-import { Avatar } from './Media';
+import { Avatar } from '@/src/components/Avatar';
 import { FeedPost } from './FeedPost';
 import { useResource } from '../agenda/useResource';
 

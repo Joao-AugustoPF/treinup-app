@@ -4067,6 +4067,11 @@ export interface components {
             usuarioId?: number;
             /**
              * Format: int64
+             * @description Para exibir a foto na agenda dos alunos, indique o mesmo arquivo de fotoId. Por padrão a foto fica privada.
+             */
+            fotoAgendaId?: number | null;
+            /**
+             * Format: int64
              * @description Imagem própria enviada na academia. No PUT, a ausência preserva a foto e null remove.
              */
             fotoId?: number | null;
@@ -4094,6 +4099,13 @@ export interface components {
             criadoEm: string;
             /** Format: date-time */
             atualizadoEm: string;
+            /** @description Dias habituais de avaliação no fuso da academia, de domingo (0) a sábado (6). Consulte horários disponíveis para saber as vagas. */
+            diasAvaliacao?: number[];
+            /**
+             * Format: int64
+             * @description Retrato autorizado para a agenda da academia. Alunos só recebem o campo para treinadores ativos.
+             */
+            fotoAgendaId?: number;
             /**
              * Format: int64
              * @description Imagem privada visível à equipe e ao próprio treinador.
@@ -4157,6 +4169,11 @@ export interface components {
             especialidades?: string[];
             biografia?: string;
             certificacoes?: string[];
+            /**
+             * Format: int64
+             * @description Autorize a foto atual para a agenda pelo ID ou use null para revogar. Ao omitir, a autorização só é preservada se a foto não mudar.
+             */
+            fotoAgendaId?: number | null;
             /**
              * Format: int64
              * @description Imagem própria enviada na academia. No PUT, a ausência preserva a foto e null remove.
